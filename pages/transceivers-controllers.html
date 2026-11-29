@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>13. Transceivers and controllers | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>13. Transceivers and controllers</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Separate the roles of the CAN controller and the CAN transceiver.</li>
+<li>Compare built-in controllers (STM32 bxCAN, NXP FlexCAN) with stand-alone controllers (MCP2515, SJA1000).</li>
+<li>Connect TXD, RXD, standby and split termination correctly.</li>
+<li>Choose ESD, transient and common-mode protection for a bus node.</li>
+<li>Decide when a node needs galvanic isolation, and how to power it.</li>
+<li>Estimate the bus drive current for a dominant bit with a worked example.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='role-of-transceiver'>Controller and transceiver roles</h2>
+<p>A CAN node has two main blocks. The controller handles framing, bit stuffing, CRC, arbitration, acknowledgement and error counting. The transceiver converts the controller's logic signals to differential bus levels, and converts bus levels back to logic. The controller sees only two logic pins, TXD and RXD. The transceiver handles the physical bus.</p>
+<p>Splitting the roles lets one controller design work with many bus standards and voltage levels. It also lets the transceiver carry the protection and isolation that the bus needs.</p>
+</section>
+
+<section>
+<h2 id='controllers'>Built-in and stand-alone controllers</h2>
+<p>Many microcontrollers include a CAN controller on chip. The controller still needs an external transceiver. Some controllers are stand-alone chips that connect to the MCU over a parallel bus or SPI.</p>
+
+<h3 id='controller-bxcan'>STM32 bxCAN</h3>
+<p>bxCAN is the CAN peripheral in many STM32 microcontroller families. It provides transmit mailboxes, receive FIFOs and acceptance filters that reduce the number of frames the software must handle. The number of mailboxes and filter banks depends on the part, so check the reference manual. bxCAN implements classic CAN, not CAN FD. Confirm this for your exact part before designing a CAN FD node around it.</p>
+
+<h3 id='controller-flexcan'>NXP FlexCAN</h3>
+<p>FlexCAN is the CAN module in many NXP processors and microcontrollers, including several i.MX, Kinetis and S32 families. It uses message buffers for transmit and receive. Some FlexCAN versions support CAN FD. Check the device reference manual for the version you have.</p>
+
+<h3 id='controller-mcp2515'>Microchip MCP2515 with SPI</h3>
+<p>The MCP2515 is a stand-alone CAN controller. The host MCU talks to it over SPI, using chip select, clock, data in, data out and an interrupt pin. It needs an external clock source, typically a crystal, and an external transceiver such as the MCP2551 (see below). Because it is driven over SPI, the bus throughput depends partly on SPI speed and on how much software work each frame needs. Check the datasheet for the supported clock frequency and bit timing registers.</p>
+
+<h3 id='controller-sja1000'>NXP SJA1000 family</h3>
+<p>The SJA1000 is an older stand-alone CAN controller that connects to a host through a parallel bus interface. The family supports classic CAN only. The chip has two operating modes, commonly called BasicCAN and PeliCAN, with different register layouts and features. Confirm the mode and register details in the datasheet for the exact variant.</p>
+</section>
+
+<section>
+<h2 id='transceivers'>External transceivers</h2>
+<p>A transceiver converts the controller's TXD and RXD logic to the differential bus. The parts below are common high-speed CAN transceivers. Supply voltage, logic-level support, standby features and loop delay differ between variants. Check each datasheet before choosing a part.</p>
+<table>
+<caption>Common high-speed CAN transceivers (verify all details in the datasheet)</caption>
+<thead>
+<tr><th>Part</th><th>Maker</th><th>What to check</th></tr>
+</thead>
+<tbody>
+<tr><td>TJA1050</td><td>NXP</td><td>Older 5 V high-speed transceiver, widely used. Check supply, logic levels and loop delay.</td></tr>
+<tr><td>TJA1051</td><td>NXP</td><td>High-speed transceiver with a separate I/O supply pin for matching logic levels. Check the I/O supply range and the standby behaviour.</td></tr>
+<tr><td>MCP2551</td><td>Microchip</td><td>High-speed 5 V transceiver commonly paired with the MCP2515. Check the logic interface and the unit load.</td></tr>
+</tbody>
+</table>
+<p>Other vendors make equivalent parts. Compare unit load, common-mode range, loop delay, standby current and supply range when you choose among them.</p>
+</section>
+
+<section>
+<h2 id='interface-design'>Interface design</h2>
+
+<h3 id='txd-rxd'>TXD and RXD</h3>
+<p>TXD goes from the controller to the transceiver. A low level on TXD drives the bus dominant, and a high level releases it to recessive. RXD goes from the transceiver to the controller and reflects the bus state. A controller must see its own transmitted bits on RXD, because arbitration and bit error detection depend on that readback.</p>
+<p>Match the logic levels. A 3.3 V controller and a 5 V-logic transceiver need a level shifter, or a transceiver with a separate I/O supply that matches the controller. Connecting mismatched levels can damage pins or cause unreliable logic levels.</p>
+
+<h3 id='standby-pins'>Standby and mode pins</h3>
+<p>Many transceivers have a standby, silent or slope-control pin, often labelled STB, S or Rs. Standby mode lowers the transceiver's supply current. The transceiver stops driving the bus and may only listen for a wake-up pattern, depending on the part. Slope control slows the edges to reduce electromagnetic emissions, at the cost of a longer loop delay. Set these pins as the datasheet describes, and do not leave them floating. Add a pull-up or pull-down resistor where the datasheet requires one.</p>
+<p>Keep TXD recessive during power-up. A TXD line that floats low can hold the bus dominant until the controller starts.</p>
+
+<h3 id='split-termination'>Split termination</h3>
+<p>A split termination uses two 60 ohm resistors in series between CAN_H and CAN_L, with a capacitor from the midpoint to ground. The resistors give the same 120 ohm differential load as one terminator, so the bus sees the same termination. The capacitor shunts common-mode noise to ground. This stabilizes the common-mode voltage and can reduce emissions. Split termination is common in automotive designs. The capacitor value and the terminator arrangement come from the transceiver or bus standard you use, so check them there.</p>
+</section>
+
+<section>
+<h2 id='protection'>ESD and transient protection</h2>
+<p>A bus connector can meet static discharge from a person, cable transients and ground surges. Protection goes on the bus side, before the transceiver.</p>
+
+<h3 id='tvs-diodes'>TVS diodes</h3>
+<p>A bidirectional transient voltage suppressor (TVS) diode between CAN_H and ground, and another between CAN_L and ground, clamps voltage spikes. The diode conducts when the voltage exceeds its breakdown voltage and clamps the bus to a safe level. Choose the standoff voltage above the bus common-mode maximum, and the clamping voltage below the transceiver's absolute maximum rating. Place the diodes close to the connector so the spike is clamped before it reaches the cable inside the node.</p>
+
+<h3 id='common-mode-choke'>Common-mode choke</h3>
+<p>A common-mode choke is a winding on a common core, with CAN_H and CAN_L passing through it. It passes the differential signal and blocks common-mode noise. The choke reduces both noise coming in and emissions going out. Its impedance at CAN bit rates must stay low enough not to distort the differential signal, so check the choke's differential insertion loss in the datasheet.</p>
+</section>
+
+<section>
+<h2 id='isolation'>Isolation</h2>
+<p>Galvanic isolation breaks the electrical path between two grounds. It is needed when the ground offset is large, when the bus crosses a high-voltage boundary, or when a fault on the bus must not reach the controller.</p>
+
+<h3 id='digital-isolators'>Digital isolators</h3>
+<p>A digital isolator carries the TXD and RXD signals across an isolation barrier, often with capacitive or magnetic coupling. The isolator's rating includes the isolation voltage and the common-mode transient immunity (CMTI). CMTI matters because fast ground shifts can corrupt the logic signal. Check both ratings against the application.</p>
+
+<h3 id='isolated-dcdc'>Isolated DC/DC supply</h3>
+<p>The transceiver on the bus side needs its own supply. An isolated DC/DC converter provides that supply across the barrier. Count the converter's isolation rating and its output current, including the transceiver's current in its active state. Some transceiver products include an integrated isolated supply, but check the datasheet before assuming one.</p>
+</section>
+
+<section>
+<h2 id='block-diagram'>Node block diagram</h2>
+<p>The diagram shows the MCU, the CAN controller, the transceiver and the bus. It also marks the protection parts and the split termination at the bus side.</p>
+<svg viewBox='0 0 720 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Block diagram: MCU to CAN controller to transceiver to bus, with TVS diodes, common-mode choke and split termination'>
+<rect x='10' y='90' width='110' height='60' fill='#f2f2f2' stroke='#222'/>
+<text x='65' y='116' font-family='sans-serif' font-size='13' text-anchor='middle'>MCU</text>
+<text x='65' y='134' font-family='sans-serif' font-size='11' text-anchor='middle'>host firmware</text>
+<rect x='160' y='90' width='130' height='60' fill='#f2f2f2' stroke='#222'/>
+<text x='225' y='116' font-family='sans-serif' font-size='13' text-anchor='middle'>CAN controller</text>
+<text x='225' y='134' font-family='sans-serif' font-size='11' text-anchor='middle'>framing, CRC, arbitration</text>
+<rect x='330' y='90' width='130' height='60' fill='#f2f2f2' stroke='#222'/>
+<text x='395' y='116' font-family='sans-serif' font-size='13' text-anchor='middle'>Transceiver</text>
+<text x='395' y='134' font-family='sans-serif' font-size='11' text-anchor='middle'>TXD, RXD, STB</text>
+<rect x='500' y='90' width='100' height='60' fill='#fff' stroke='#222' stroke-dasharray='4 3'/>
+<text x='550' y='116' font-family='sans-serif' font-size='12' text-anchor='middle'>Isolation</text>
+<text x='550' y='134' font-family='sans-serif' font-size='11' text-anchor='middle'>optional</text>
+<line x1='120' y1='120' x2='160' y2='120' stroke='#222' stroke-width='2'/>
+<text x='140' y='112' font-family='sans-serif' font-size='10' text-anchor='middle'>SPI or bus</text>
+<line x1='290' y1='120' x2='330' y2='120' stroke='#222' stroke-width='2'/>
+<text x='310' y='112' font-family='sans-serif' font-size='10' text-anchor='middle'>TX, RX</text>
+<line x1='460' y1='120' x2='500' y2='120' stroke='#222' stroke-width='2'/>
+<line x1='600' y1='120' x2='690' y2='120' stroke='#1f4e79' stroke-width='3'/>
+<text x='645' y='108' font-family='sans-serif' font-size='11' text-anchor='middle'>CANH, CANL</text>
+<text x='645' y='142' font-family='sans-serif' font-size='11' text-anchor='middle'>to bus</text>
+<text x='360' y='250' font-family='sans-serif' font-size='10' text-anchor='middle'>TVS diodes and common-mode choke sit between the transceiver and the connector.</text>
+</svg>
+<p>The diagram shows the signal path from the MCU to the bus. In a real board, place the TVS diodes and common-mode choke at the connector, before the transceiver. Split termination applies only where a node sits at a physical end of the bus; the usual split termination is part of the transceiver's bus-side network, so follow the design's termination plan.</p>
+</section>
+
+<section>
+<h2 id='example-drive-current'>Worked example: bus drive current</h2>
+<div class='example'>
+<h3 id='example-drive-current-calc'>Worked example: current drawn by a dominant bit</h3>
+<ol>
+<li>Formula: I = V_diff / R_bus, where V_diff is the dominant differential voltage and R_bus is the total resistance between CAN_H and CAN_L.</li>
+<li>Substitute: V_diff = 2 V (nominal dominant differential). R_bus = 60 ohm (two 120 ohm terminators in parallel).</li>
+<li>Compute: I = 2 V / 60 ohm = 0.0333 A = 33 mA.</li>
+<li>Result: a transmitter must source about 33 mA through the terminators when it drives the bus dominant. If one terminator is missing, R_bus is 120 ohm and the current falls to 2 V / 120 ohm = 16.7 mA. The current a driver must supply rises as termination resistance falls, and transceivers are rated for a maximum output current.</li>
+</ol>
+<p>This is a simplified estimate. It ignores common-mode effects, the transceiver's own output resistance and any load from other nodes, so the datasheet current limits still govern the real design.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Mixing 3.3 V and 5 V logic without a level shifter or a transceiver with a matching I/O supply.</li>
+<li>Assuming a bxCAN or FlexCAN part supports CAN FD. Check the exact part and version before designing for CAN FD.</li>
+<li>Leaving the transceiver's standby pin floating. The transceiver may then sleep or wake at random.</li>
+<li>Placing TVS diodes far from the connector, so a surge reaches the cable inside the node before the clamp acts.</li>
+<li>Choosing a common-mode choke without checking its differential insertion loss at the bit rate.</li>
+<li>Using an isolator with a low CMTI rating on a bus with fast ground shifts. Logic signals can then corrupt during a shift.</li>
+<li>Forgetting that a stand-alone controller such as the MCP2515 needs both a clock source and an external transceiver.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What does the transceiver do that the controller does not?</summary>
+<p>The transceiver converts TXD and RXD logic signals to the differential bus levels and back. The controller handles framing, bit stuffing, CRC, arbitration and error counting, and it sees only logic pins.</p>
+</details>
+<details>
+<summary>Why must the controller see its own transmitted bits on RXD?</summary>
+<p>Arbitration and bit error detection depend on comparing the transmitted bit with the bus state. If a controller cannot read back its own bit, it cannot tell that another node has forced the bus dominant, and it cannot detect a bit error.</p>
+</details>
+<details>
+<summary>A node has a single 120 ohm terminator and a dominant differential of 2 V. What current does the driver source in the dominant state?</summary>
+<p>I = 2 V / 120 ohm = 16.7 mA, using the simplified model in the worked example. The current is lower than with two terminators because the load resistance is higher.</p>
+</details>
+<details>
+<summary>When is galvanic isolation worth its cost?</summary>
+<p>When the ground offset between nodes is large or unknown, when the bus crosses a high-voltage boundary, or when a bus fault must not reach the controller. Isolation breaks the ground path, but it adds cost, power and CMTI requirements.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+<li>ISO 11898-2:2016, Road vehicles, Controller area network (CAN), Part 2: High-speed medium access unit.</li>
+<li>ISO 11898-5:2007, Road vehicles, Controller area network (CAN), Part 5: High-speed medium access unit with low-power mode.</li>
+<li>CiA 303-1, Cabling and connector pin assignment.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991.</li>
+<li>Vendor reference manuals and datasheets for the controller and transceiver parts named on this page (STM32 bxCAN, NXP FlexCAN, Microchip MCP2515 and MCP2551, NXP SJA1000 and TJA1050/TJA1051). Use the datasheet revision for your part.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

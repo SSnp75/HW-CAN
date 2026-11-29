@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>14. Connectors and wiring | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>14. Connectors and wiring</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Read the DB9 pin assignment from CiA 303-1 and wire a DB9 node correctly.</li>
+<li>Identify OBD-II pins 4, 5, 6, 14 and 16 and their roles.</li>
+<li>Describe M12 A-coded connectors and check a pin assignment against the standard.</li>
+<li>Describe Deutsch connectors and where they appear in heavy vehicles.</li>
+<li>Apply wiring practices: twisted pairs, shield termination, stub avoidance, keying and strain relief.</li>
+<li>Check a trunk and drop cable against the bus length and loop delay limits.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='db9'>DB9 pinout (CiA 303-1)</h2>
+<p>CiA 303-1 defines the DB9 connector as a common CAN node connector. The pins used for the bus are listed below. Pin 9 is optional and carries a supply voltage for powering nodes, so do not connect it unless the design requires it.</p>
+<table>
+<caption>DB9 pin assignment (CiA 303-1)</caption>
+<thead>
+<tr><th>Pin</th><th>Signal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>2</td><td>CAN_L</td><td>Low signal of the differential pair.</td></tr>
+<tr><td>3</td><td>CAN_GND</td><td>Reference ground for the bus. Connect it to reduce ground offset.</td></tr>
+<tr><td>7</td><td>CAN_H</td><td>High signal of the differential pair.</td></tr>
+<tr><td>9</td><td>CAN_V+</td><td>Optional supply. Leave unconnected unless the design uses it.</td></tr>
+</tbody>
+</table>
+<pre class='diagram'><code>DB9 male, pin positions as seen on the connector face
+
+  1  2  3  4  5          top row
+   6  7  8  9           bottom row
+
+  pin 2 = CAN_L     pin 3 = CAN_GND     pin 7 = CAN_H     pin 9 = CAN_V+ (optional)
+</code></pre>
+<p>Wire a DB9 node with a twisted pair between pins 2 and 7, and a conductor from pin 3 to the reference ground. Confirm orientation on the connector drawing, because male and female connectors mirror each other.</p>
+</section>
+
+<section>
+<h2 id='obd-ii'>OBD-II pins 6, 14, 4, 5 and 16</h2>
+<p>The OBD-II diagnostic connector (SAE J1962) carries CAN on pins 6 and 14. Its other pins supply power and ground. Most light vehicles use CAN for diagnostics at 500 kbit/s with 11-bit identifiers, as described in ISO 15765-4.</p>
+<table>
+<caption>OBD-II pins used for CAN and power</caption>
+<thead>
+<tr><th>Pin</th><th>Signal</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td>6</td><td>CAN_H</td><td>CAN high signal.</td></tr>
+<tr><td>14</td><td>CAN_L</td><td>CAN low signal.</td></tr>
+<tr><td>4</td><td>Chassis ground</td><td>Vehicle body ground.</td></tr>
+<tr><td>5</td><td>Signal ground</td><td>Reference for the diagnostic signals.</td></tr>
+<tr><td>16</td><td>Battery positive</td><td>Unswitched battery supply. A short to CAN wiring can damage the tool or the vehicle.</td></tr>
+</tbody>
+</table>
+<pre class='diagram'><code>OBD-II socket, pin numbers as printed on the connector
+
+  1  2  3  4  5  6  7  8          top row
+  9 10 11 12 13 14 15 16         bottom row
+
+  pin  4 = chassis ground     pin  5 = signal ground
+  pin  6 = CAN_H              pin 14 = CAN_L
+  pin 16 = battery positive
+</code></pre>
+<p>Diagnostic tools use function request ID 0x7DF. ECUs reply on IDs 0x7E8 to 0x7EF. These IDs are part of the ISO 15765-4 diagnostic setup, and the UDS services that use them are covered in the ISO-TP and UDS page.</p>
+<p>Do not add a terminator to the OBD port without checking the vehicle's wiring diagram. The vehicle bus usually has its terminators inside the ECUs. A tool that adds a 120 ohm terminator can change the bus resistance. Many tools use an isolated or listen-only interface for this reason.</p>
+</section>
+
+<section>
+<h2 id='m12'>M12 connectors</h2>
+<p>CiA 303-1 describes M12 connectors for CAN. The standard uses the A-coded M12 connector, which has a keyed threaded coupling that resists vibration. M12 suits factory and machine networks where the cable must seal to a high ingress rating.</p>
+<p>The pin assignment in CiA 303-1 is the authority. One commonly seen assignment for 5-pin A-coded M12 connectors, used in DeviceNet-style and CANopen-style devices, is shown below. Verify it against CiA 303-1 and the device manual before wiring.</p>
+<table>
+<caption>Common 5-pin M12 A-coded assignment (verify with CiA 303-1)</caption>
+<thead>
+<tr><th>Pin</th><th>Signal (typical)</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>Shield</td></tr>
+<tr><td>2</td><td>V+ (optional supply)</td></tr>
+<tr><td>3</td><td>V- (CAN_GND)</td></tr>
+<tr><td>4</td><td>CAN_H</td></tr>
+<tr><td>5</td><td>CAN_L</td></tr>
+</tbody>
+</table>
+<p>Mating the male and female halves with the key aligned is essential. A wrong orientation can damage the connector.</p>
+</section>
+
+<section>
+<h2 id='deutsch'>Deutsch connectors</h2>
+<p>Deutsch connectors, such as the DT and DTM families, are sealed circular connectors with crimp contacts. They appear widely in heavy vehicles, off-highway equipment and commercial trucks. Their keyed housings prevent incorrect mating, and their seals resist water and dust.</p>
+<p>Heavy vehicle networks that use J1939 often use Deutsch-style connectors for the backbone and diagnostic ports. Pin assignments differ by manufacturer and by connector size, so take the pinout from the vehicle manufacturer's wiring diagram rather than a generic table. Crimp tools and contact sizes are specific to each family.</p>
+</section>
+
+<section>
+<h2 id='wiring-practices'>Wiring practices</h2>
+
+<h3 id='twisted-pair'>Twisted pair for CAN_H and CAN_L</h3>
+<p>Run CAN_H and CAN_L as a twisted pair from end to end. Keep the twist intact up to the connector. Do not split the pair to run the two wires separately, because that removes the noise rejection the twist provides.</p>
+
+<h3 id='shield-termination'>Shield termination at one end</h3>
+<p>Connect the cable shield to ground at one end only, typically the end chosen by the system design. Connecting the shield at both ends can create a ground loop that carries noise current through the shield. Leaving the shield unconnected loses the shielding benefit. Follow the grounding plan for the system.</p>
+
+<h3 id='stub-avoidance'>Stub avoidance</h3>
+<p>Wire each node with a short drop cable from the trunk, and keep the drop as short as the installation allows. Daisy-chain the trunk through the nodes where possible. The stub limits on the physical layer page apply: at 1 Mbit/s, keep stubs to about 0.3 m or less. Avoid branching the trunk with T-connectors that make long stubs.</p>
+
+<h3 id='keying'>Keying</h3>
+<p>Choose connectors with a keyed housing so the mating halves fit one way only. Keying prevents CAN_H and CAN_L from being swapped at a mating point, and it stops power pins from meeting signal pins. Many CAN connectors use a key or a separate coding to meet this need. Check the key for each connector in CiA 303-1 or the manufacturer's drawing.</p>
+
+<h3 id='strain-relief'>Strain relief and bend radius</h3>
+<p>Clamp the cable close to the connector body so that pulling or flexing the cable does not move the crimp or solder joints. Respect the cable's minimum bend radius, especially for shielded twisted pair, because a tight bend changes the impedance and can damage the pair. In vibration-heavy machines, add cable ties or clamps at regular intervals.</p>
+</section>
+
+<section>
+<h2 id='diagram'>Trunk and drop diagram</h2>
+<p>The diagram shows a trunk with a terminator at each end. A node connects through a DB9 connector and a short drop cable.</p>
+<svg viewBox='0 0 720 260' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Trunk cable with 120 ohm terminators at each end and a node connected through a DB9 connector and a short drop cable'>
+<line x1='40' y1='110' x2='690' y2='110' stroke='#1f4e79' stroke-width='3'/>
+<text x='360' y='100' font-family='sans-serif' font-size='12' text-anchor='middle'>trunk: twisted pair, shielded</text>
+<rect x='28' y='100' width='12' height='20' fill='#fff' stroke='#222'/>
+<text x='34' y='136' font-family='sans-serif' font-size='12' text-anchor='middle'>120 ohm</text>
+<rect x='680' y='100' width='12' height='20' fill='#fff' stroke='#222'/>
+<text x='686' y='136' font-family='sans-serif' font-size='12' text-anchor='middle'>120 ohm</text>
+<line x1='360' y1='110' x2='360' y2='165' stroke='#222' stroke-width='2'/>
+<text x='368' y='150' font-family='sans-serif' font-size='11'>drop cable, keep short</text>
+<rect x='330' y='165' width='60' height='28' fill='#f2f2f2' stroke='#222'/>
+<text x='360' y='184' font-family='sans-serif' font-size='12' text-anchor='middle'>DB9</text>
+<line x1='360' y1='193' x2='360' y2='220' stroke='#222' stroke-width='2'/>
+<rect x='310' y='220' width='100' height='28' fill='#f2f2f2' stroke='#222'/>
+<text x='360' y='239' font-family='sans-serif' font-size='12' text-anchor='middle'>Node</text>
+</svg>
+<p>Shield is connected at one end only, as set by the grounding plan. Terminators sit only at the two trunk ends, not at the node.</p>
+</section>
+
+<section>
+<h2 id='example-cable-budget'>Worked example: trunk and drop cable budget</h2>
+<div class='example'>
+<h3 id='example-cable-budget-calc'>Worked example: 80 m trunk with a 1 m drop at 500 kbit/s</h3>
+<p>Assumptions: 500 kbit/s with 16 tq per bit and tq = 125 ns. The timing uses Prop_Seg = 10 tq, so the loop budget is 1250 ns. Cable delay t_p = 5 ns/m. Transceiver loop delay t_xcvr = 200 ns (assumed; check the datasheet). Trunk length 80 m. The worst node sits at the far end of the trunk and has a 1 m drop.</p>
+<ol>
+<li>Trunk length check: 80 m is less than or equal to the 100 m table limit for 500 kbit/s, so the trunk length passes.</li>
+<li>Loop delay formula: t_loop = 2 x (L + l_stub) x t_p + t_xcvr, where L is the trunk length and l_stub is the drop length.</li>
+<li>Substitute: t_loop = 2 x (80 m + 1 m) x 5 ns/m + 200 ns = 2 x 81 x 5 ns + 200 ns = 810 ns + 200 ns = 1010 ns.</li>
+<li>Budget check: 1010 ns is less than or equal to 1250 ns. The check passes with a 240 ns margin.</li>
+<li>Total wiring: the trunk plus six 1 m drops is 80 m + 6 m = 86 m of cable. The bus length limit applies to the trunk path, not to the total cable in the installation. The other drops do not add to the far-end path, but each one still adds a reflection point, so keep all of them short.</li>
+</ol>
+<p>Result: the design passes both the trunk length and the loop delay check. If the drop grows to 10 m, the path becomes 2 x 90 x 5 ns + 200 ns = 1100 ns, which still passes, but the margin shrinks. At 1 Mbit/s, a 10 m drop would be far beyond the stub guidance of about 0.3 m.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Swapping CAN_H and CAN_L on a DB9 or M12 connector. The bus may not fail visibly, but nodes will not communicate reliably.</li>
+<li>Splitting the twisted pair near the connector, which removes most of its noise rejection.</li>
+<li>Connecting the shield at both ends and creating a ground loop.</li>
+<li>Assuming the OBD-II port is a convenient place to add a terminator. Check the vehicle's wiring diagram first.</li>
+<li>Wiring a pin assignment from a generic table for M12 or Deutsch connectors without checking the standard or the manufacturer's drawing.</li>
+<li>Using long drop cables at high bit rates. The drop adds a reflection point and loop delay.</li>
+<li>Crimping or strain-relieving poorly, so the joint fails under vibration.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>On a DB9 node connector, which pins carry CAN_H, CAN_L and ground?</summary>
+<p>CAN_L is on pin 2, CAN_GND is on pin 3, and CAN_H is on pin 7. Pin 9 is the optional CAN_V+ supply.</p>
+</details>
+<details>
+<summary>Which OBD-II pins carry CAN and which carry power and ground?</summary>
+<p>CAN_H is on pin 6 and CAN_L is on pin 14. Pin 4 is chassis ground, pin 5 is signal ground, and pin 16 is battery positive.</p>
+</details>
+<details>
+<summary>Why should the cable shield be connected at one end only?</summary>
+<p>Connecting the shield at both ends can create a ground loop, which carries noise current through the shield. Connecting it at one end keeps the shield as a noise path without a loop. The end is chosen by the grounding plan.</p>
+</details>
+<details>
+<summary>A 60 m trunk at 500 kbit/s has a 2 m drop. Using t_p = 5 ns/m, t_xcvr = 200 ns and a 1250 ns budget, does the loop check pass?</summary>
+<p>t_loop = 2 x (60 + 2) x 5 + 200 = 620 + 200 = 820 ns. That is less than or equal to 1250 ns, so the check passes.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>CiA 303-1, Cabling and connector pin assignment. Source for the DB9 pinout and the M12 connector description.</li>
+<li>SAE J1962, Diagnostic Connector. Source for the OBD-II pin assignment.</li>
+<li>ISO 15765-4, Diagnostics on CAN, Part 4: Requirements for emissions-related systems. Source for OBD CAN bit rate and identifier format.</li>
+<li>ISO 11898-2:2016, Road vehicles, Controller area network (CAN), Part 2: High-speed medium access unit.</li>
+<li>SAE J1939 series (J1939-21 data link, J1939-71 application layer). Context for heavy vehicle connectors.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

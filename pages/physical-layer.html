@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>12. Physical layer | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>12. Physical layer</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain how CAN_H and CAN_L encode dominant and recessive bits.</li>
+<li>Calculate the nominal bus voltages and the differential voltage for each state.</li>
+<li>Explain why one 120 ohm terminator sits at each end of the bus, and check a bus with a resistance measurement.</li>
+<li>Apply the linear bus rules for stub length, bus length and node count.</li>
+<li>Check a bus against a loop delay budget with a worked example.</li>
+<li>Choose cable, shielding and grounding practices that keep the bus inside the common-mode window.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='differential-signaling'>Differential signaling</h2>
+<p>CAN sends each bit as the voltage difference between two wires, CAN_H and CAN_L. A receiver reads that difference, not the voltage of either wire to ground. Noise that hits both wires equally cancels in the difference. This is why CAN tolerates electrical noise and ground shifts better than a single-ended bus.</p>
+<p>ISO 11898-2 defines the high-speed physical layer used for bit rates up to 1 Mbit/s. ISO 11898-3 defines a low-speed, fault-tolerant alternative. This page covers the high-speed case.</p>
+
+<h3 id='dominant-recessive-levels'>Dominant and recessive levels</h3>
+<table>
+<caption>Nominal bus levels (ISO 11898-2 guidance; check the transceiver datasheet)</caption>
+<thead>
+<tr><th>State</th><th>Logic value</th><th>CAN_H</th><th>CAN_L</th><th>Differential (CAN_H minus CAN_L)</th></tr>
+</thead>
+<tbody>
+<tr><td>Recessive</td><td>1</td><td>about 2.5 V</td><td>about 2.5 V</td><td>about 0 V</td></tr>
+<tr><td>Dominant</td><td>0</td><td>about 3.5 V</td><td>about 1.5 V</td><td>about 2 V</td></tr>
+</tbody>
+</table>
+<p>Dominant is logic 0 and recessive is logic 1. A transmitter that sends dominant drives CAN_H up and CAN_L down. A transmitter that sends recessive releases the drivers, and the termination and bias network set the idle level. Any node can force the bus dominant, but no node can force it recessive. This wired-AND behaviour is the basis of bus arbitration (see <a href='arbitration.html'>arbitration</a>).</p>
+<p>The standard sets a minimum dominant differential of 1.5 V. Receivers compare the differential voltage with internal thresholds, and the datasheet lists those thresholds. A bus with long cable, heavy loading or a weak driver can lose the dominant margin. A receiver then reads a dominant bit as recessive.</p>
+</section>
+
+<section>
+<h2 id='common-mode'>Common-mode range and grounding</h2>
+<p>The common-mode voltage is the average of CAN_H and CAN_L. Nominally it sits near 2.5 V in both states. Each transceiver accepts a common-mode window, commonly quoted as roughly -2 V to +7 V. Check the window in the datasheet of the part you use. Voltages outside the window can cause bit errors or damage the transceiver.</p>
+
+<h3 id='ground-offset'>Ground offset</h3>
+<p>Nodes powered from separate supplies, or from the same supply through long ground paths, have different ground references. The difference between two ground points is the ground offset. Each receiver measures the bus common-mode voltage relative to its own ground, so a ground offset shifts what every receiver sees. If the shift pushes the common-mode voltage outside the window, the bus fails even when the differential signal is clean.</p>
+<p>Two practices reduce this risk. First, run a ground reference conductor, such as CAN_GND in a DB9 connector, so the nodes share one ground potential. Second, keep the sum of the bus common-mode voltage and the expected ground offset inside the weakest transceiver's window. When the offset is large or unknown, use galvanic isolation (see <a href='transceivers-controllers.html'>transceivers and controllers</a>).</p>
+</section>
+
+<section>
+<h2 id='termination'>120 ohm termination</h2>
+<p>A bus cable behaves as a transmission line with a characteristic impedance Z0, about 120 ohm for twisted pair. The standard places one 120 ohm resistor between CAN_H and CAN_L at each physical end of the bus. Nodes in the middle of the bus do not add termination.</p>
+
+<h3 id='reflections'>Why termination prevents reflections</h3>
+<p>When an edge reaches the end of a line, an impedance change at that point causes a reflection. An open end reflects the edge almost fully, and the reflected edge travels back down the cable. If the reflection arrives while the bus is still switching, it distorts the bit and can move the apparent edge position. A terminator that matches Z0 absorbs the edge instead.</p>
+<p>The reflection coefficient at a load ZL on a line of impedance Z0 is gamma = (ZL - Z0) / (ZL + Z0). For an open end, ZL is very large and gamma approaches +1, so the full edge reflects. When ZL equals Z0, gamma is 0 and nothing reflects.</p>
+<p>Reflections matter more at high bit rates and on long buses, because a round trip takes a larger share of the bit time.</p>
+
+<h3 id='termination-check'>The 60 ohm resistance check</h3>
+<p>Two 120 ohm terminators in parallel measure about 60 ohm between CAN_H and CAN_L (120 in parallel with 120 gives 60). Use this to check a bus before power-up:</p>
+<ol>
+<li>Power off every node and disconnect any test equipment. Active transceivers can change the reading.</li>
+<li>Measure the resistance between CAN_H and CAN_L with an ohmmeter.</li>
+<li>Interpret the result:</li>
+</ol>
+<ul>
+<li>About 60 ohm: two terminators are present, which is correct.</li>
+<li>About 120 ohm: one terminator is missing.</li>
+<li>About 40 ohm: three terminators are present (120 in parallel with 120 and 120 gives 40). Remove one.</li>
+<li>Near 0 ohm: CAN_H and CAN_L are shorted, or a node has failed.</li>
+<li>Very high resistance: the bus is open, or both terminators are missing.</li>
+</ul>
+<p>The check only tests the static resistance. A bus that reads 60 ohm can still have a poor cable, a bad stub or excessive loop delay.</p>
+
+<div class='example'>
+<h3 id='example-termination-reflection'>Worked example: reflection from a bus with three terminators</h3>
+<ol>
+<li>Formula: gamma = (ZL - Z0) / (ZL + Z0).</li>
+<li>Substitute: Z0 = 120 ohm (nominal cable impedance). ZL = 40 ohm, the value seen with three 120 ohm terminators in parallel.</li>
+<li>Compute: gamma = (40 - 120) / (40 + 120) = -80 / 160 = -0.5.</li>
+<li>Result: about half the edge amplitude reflects back with reversed polarity. The reflected step can shift sample points near the edge. Real cable impedance varies, so the exact value differs from this nominal calculation.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='topology'>Bus topology</h2>
+<p>CAN uses a linear bus, also called a trunk or daisy chain. One backbone cable runs past every node. Each node connects to the trunk through a short branch called a stub. Terminators sit only at the two physical ends of the trunk. A star or tree layout puts long branches on the bus. Those branches make reflections and delay hard to control, so high-speed CAN designs avoid them.</p>
+
+<h3 id='stub-length'>Stub length limits</h3>
+<p>A stub is the connection from the trunk to one node. A stub has two effects. It creates a branch point where impedance changes, which reflects part of each edge back onto the trunk. It also adds round-trip delay to the loop path for that node. At 1 Mbit/s, keep stubs to about 0.3 m or less. Lower bit rates tolerate longer stubs. Confirm the limit for your transceiver and design.</p>
+<p>Shorter stubs keep the reflection small and return it to the trunk quickly. Both effects matter more as the bit time shrinks.</p>
+
+<h3 id='bus-length-table'>Maximum bus length versus bit rate</h3>
+<p>The table gives approximate trunk lengths for each bit rate. Real limits depend on the cable and the transceiver. Use the table as a starting point, then confirm the design with a loop delay budget (see the worked example below).</p>
+<table>
+<caption>Approximate maximum bus length (CiA 301 and ISO guidance; depends on cable and transceiver)</caption>
+<thead>
+<tr><th>Bit rate</th><th>Approximate maximum bus length</th></tr>
+</thead>
+<tbody>
+<tr><td>1 Mbit/s</td><td>about 25 m (some sources give 40 m)</td></tr>
+<tr><td>800 kbit/s</td><td>50 m</td></tr>
+<tr><td>500 kbit/s</td><td>100 m</td></tr>
+<tr><td>250 kbit/s</td><td>250 m</td></tr>
+<tr><td>125 kbit/s</td><td>500 m</td></tr>
+<tr><td>50 kbit/s</td><td>1000 m</td></tr>
+<tr><td>20 kbit/s</td><td>2500 m</td></tr>
+<tr><td>10 kbit/s</td><td>5000 m</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 id='bus-diagram'>Linear bus diagram</h2>
+<p>The diagram shows the trunk with a 120 ohm terminator at each end and three nodes on short stubs.</p>
+<svg viewBox='0 0 720 240' xmlns='http://www.w3.org/2000/svg' role='img' aria-label='Linear CAN bus with two 120 ohm terminators at the ends and three nodes connected by short stubs'>
+<line x1='40' y1='90' x2='690' y2='90' stroke='#1f4e79' stroke-width='3'/>
+<line x1='40' y1='110' x2='690' y2='110' stroke='#7f7f7f' stroke-width='3'/>
+<text x='8' y='94' font-family='sans-serif' font-size='13'>CANH</text>
+<text x='8' y='114' font-family='sans-serif' font-size='13'>CANL</text>
+<rect x='54' y='90' width='12' height='20' fill='#fff' stroke='#222'/>
+<text x='60' y='135' font-family='sans-serif' font-size='12' text-anchor='middle'>120 ohm</text>
+<rect x='654' y='90' width='12' height='20' fill='#fff' stroke='#222'/>
+<text x='660' y='135' font-family='sans-serif' font-size='12' text-anchor='middle'>120 ohm</text>
+<line x1='200' y1='110' x2='200' y2='160' stroke='#222' stroke-width='2'/>
+<text x='206' y='142' font-family='sans-serif' font-size='11'>stub</text>
+<rect x='170' y='160' width='60' height='34' fill='#f2f2f2' stroke='#222'/>
+<text x='200' y='181' font-family='sans-serif' font-size='12' text-anchor='middle'>Node A</text>
+<line x1='360' y1='110' x2='360' y2='160' stroke='#222' stroke-width='2'/>
+<text x='366' y='142' font-family='sans-serif' font-size='11'>stub</text>
+<rect x='330' y='160' width='60' height='34' fill='#f2f2f2' stroke='#222'/>
+<text x='360' y='181' font-family='sans-serif' font-size='12' text-anchor='middle'>Node B</text>
+<line x1='520' y1='110' x2='520' y2='160' stroke='#222' stroke-width='2'/>
+<text x='526' y='142' font-family='sans-serif' font-size='11'>stub</text>
+<rect x='490' y='160' width='60' height='34' fill='#f2f2f2' stroke='#222'/>
+<text x='520' y='181' font-family='sans-serif' font-size='12' text-anchor='middle'>Node C</text>
+<text x='360' y='222' font-family='sans-serif' font-size='12' text-anchor='middle'>Trunk runs end to end. Terminators only at the two ends. Stubs kept short.</text>
+</svg>
+</section>
+
+<section>
+<h2 id='cable'>Cable types</h2>
+<p>Use twisted pair with a characteristic impedance of about 120 ohm for the trunk. Each twist exposes both wires to the same interference, so the receiver's difference signal rejects most of it. Shielded twisted pair adds protection in noisy environments. Connect the shield as described in the <a href='connectors-wiring.html'>connectors and wiring</a> page. Confirm impedance, delay and wire gauge in the cable datasheet and in the requirements of CiA 303-1.</p>
+<p>Signals in twisted pair typically travel at about 5 ns per metre (check the cable datasheet). That speed is about two thirds of the speed of light. The worked example below uses this value.</p>
+</section>
+
+<section>
+<h2 id='node-count'>Node count and unit load</h2>
+<p>Each transceiver adds input resistance and capacitance across the bus. The unit load describes how much of the bus's loading a transceiver uses. A classic transceiver has unit load 1, and about 32 nodes fit on one bus. Many newer transceivers have unit load 1/8, and about 256 nodes can fit. Check the unit load in each datasheet. The node count is only one limit. Bus length, loop delay and the common-mode window still apply.</p>
+</section>
+
+<section>
+<h2 id='loop-delay'>Loop delay budget</h2>
+<p>The transmitter must read back its own bit before the sample point. Its edge travels down the bus, reaches the farthest node, and returns. The time for that round trip, plus the transceiver delay, is the loop delay. The controller's propagation segment (Prop_Seg, covered in <a href='bit-timing.html'>bit timing and synchronization</a>) is meant to absorb it.</p>
+<p>A conservative design check uses these formulas:</p>
+<pre><code>t_loop  = 2 x L x t_p + t_xcvr          (round-trip loop delay)
+t_loop &le; Prop_Seg x tq                 (check: must fit the propagation segment)
+L_max   = (Prop_Seg x tq - t_xcvr) / (2 x t_p)   (longest bus for this timing)
+
+L      : length of the trunk path, from the transmitter to the farthest node, including stubs
+t_p    : propagation delay per metre of cable (about 5 ns/m, check the cable datasheet)
+t_xcvr : transceiver loop delay, TXD to RXD (check the datasheet; 200 ns is an assumed value)
+tq     : time quantum set by the controller clock and BRP
+</code></pre>
+<p>This check is a conservative rule. Many working buses pass with less margin, because the sample point also gives some slack. Treat a pass here as sufficient and a fail as a prompt to recheck with the controller vendor's bit timing tools.</p>
+
+<div class='example'>
+<h3 id='example-loop-budget'>Worked example: 100 m bus at 500 kbit/s</h3>
+<p>Assumptions: 500 kbit/s, so a bit lasts 2 &micro;s. Using 16 tq per bit on an 8 MHz clock with BRP 1 gives tq = 125 ns. Cable delay t_p = 5 ns/m. Transceiver loop delay t_xcvr = 200 ns (assumed; check the datasheet). Trunk L = 100 m with no stubs.</p>
+<ol>
+<li>Loop delay: t_loop = 2 x 100 m x 5 ns/m + 200 ns = 1000 ns + 200 ns = 1200 ns.</li>
+<li>Budget with Prop_Seg = 5 tq: 5 x 125 ns = 625 ns. Check: 1200 ns is greater than 625 ns. The check fails.</li>
+<li>Max length at Prop_Seg = 5 tq: L_max = (625 ns - 200 ns) / (2 x 5 ns/m) = 425 ns / 10 ns/m = 42.5 m. The table value of 100 m assumes a longer propagation segment.</li>
+<li>Change the timing to Prop_Seg = 10 tq, Phase_Seg1 = 3 tq, Phase_Seg2 = 2 tq. Total is 1 + 10 + 3 + 2 = 16 tq. Sample point is (1 + 10 + 3) / 16 = 87.5 percent. SJW up to min(3, 2) = 2 tq.</li>
+<li>Budget with Prop_Seg = 10 tq: 10 x 125 ns = 1250 ns. Check: 1200 ns is less than or equal to 1250 ns. The check passes with a 50 ns margin.</li>
+<li>Max length at Prop_Seg = 10 tq: L_max = (1250 ns - 200 ns) / 10 ns/m = 105 m, which agrees with the 100 m table value.</li>
+</ol>
+<p>Result: the 100 m bus at 500 kbit/s passes only with the longer propagation segment. A 50 ns margin is thin for a product, so a designer would shorten the bus, choose a lower bit rate, or pick a faster transceiver.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Terminating every node. Three or more terminators lower the bus resistance and load the driver. Put terminators only at the two physical ends.</li>
+<li>Measuring the 60 ohm check with the bus powered. Active transceivers and their protection networks change the reading. Power the bus off first.</li>
+<li>Trusting the bus length table without a loop delay check. A cheap transceiver or a fast-looking cable can fail a link that the table says should work.</li>
+<li>Using long stubs at high bit rates. A long stub reflects edges, and at 1 Mbit/s even moderate stubs can cause errors.</li>
+<li>Assuming the common-mode range is wide enough. A large ground offset can push the bus outside the window while the differential signal still looks correct.</li>
+<li>Using a star or tree layout for a high-speed bus. The branches create reflections and delay that the terminators cannot fix.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What are the nominal CAN_H and CAN_L voltages in the dominant state, and what is the differential voltage?</summary>
+<p>CAN_H is about 3.5 V and CAN_L is about 1.5 V. The differential voltage is about 2 V. In the recessive state both wires sit near 2.5 V, so the differential is about 0 V.</p>
+</details>
+<details>
+<summary>A bus measures about 120 ohm between CAN_H and CAN_L with all nodes unpowered. What does that mean?</summary>
+<p>One of the two 120 ohm terminators is missing. Two terminators in parallel give 60 ohm. A reading near 40 ohm would indicate three terminators.</p>
+</details>
+<details>
+<summary>A 50 m trunk at 500 kbit/s uses 125 ns tq, t_p = 5 ns/m, t_xcvr = 200 ns and Prop_Seg = 5 tq. Does the conservative loop check pass?</summary>
+<p>No. t_loop = 2 x 50 x 5 + 200 = 700 ns. The budget is 5 x 125 = 625 ns, and 700 ns is greater than 625 ns. Increasing Prop_Seg to 6 tq gives 750 ns, which passes.</p>
+</details>
+<details>
+<summary>Why are stubs limited to a few tenths of a metre at 1 Mbit/s?</summary>
+<p>A stub is a branch point that reflects part of each edge back onto the trunk. At high bit rates, a reflection that returns while the bus is still switching can cause bit errors. Keeping stubs short keeps the reflection small. The exact limit depends on the transceiver and design.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+<li>ISO 11898-2:2016, Road vehicles, Controller area network (CAN), Part 2: High-speed medium access unit.</li>
+<li>ISO 11898-3:2006, Road vehicles, Controller area network (CAN), Part 3: Low-speed, fault-tolerant, medium-dependent interface.</li>
+<li>ISO 11898-5:2007, Road vehicles, Controller area network (CAN), Part 5: High-speed medium access unit with low-power mode.</li>
+<li>CiA 301, CANopen application layer and communication profile (bus length and cabling guidance).</li>
+<li>CiA 303-1, Cabling and connector pin assignment.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>
