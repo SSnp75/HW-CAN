@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>2. Fundamentals | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>2. Fundamentals</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain what a multi-master bus is and why it needs no central controller.</li>
+<li>Contrast message-based addressing with address-based addressing.</li>
+<li>Describe how CSMA/CR resolves collisions by bitwise arbitration, without losing frames.</li>
+<li>Derive which identifier wins arbitration, given two identifiers.</li>
+<li>Calculate worst-case latency and bus load for a set of classic CAN messages.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='multi-master'>Multi-master bus</h2>
+<p>In CAN, any node can start a transmission when the bus is idle. No master polls the other nodes and no token is passed around. A node that has a message waiting starts transmitting, and the arbitration rules below decide what happens when two nodes start at the same time. This is called a multi-master design.</p>
+<p>The design has consequences. Adding or removing a node does not require changing a central schedule. A node that fails silently does not stop the others from transmitting, although the protocol's error handling (page 10) can take a faulty node off the bus.</p>
+</section>
+
+<section>
+<h2 id='message-based'>Message-based communication</h2>
+<p>CAN frames do not carry a destination address. Each frame carries an identifier that names the content of the message, such as "engine speed" or "wheel speed front left". Receiving nodes decide for themselves whether a message is relevant by checking the identifier. This is message-based (content-based) communication.</p>
+<p>Address-based protocols, such as Ethernet, name the sender and the receiver in every frame. CAN names the content. As a result, a single message can be used by several receivers without the sender knowing who they are. Higher-layer protocols add source addresses where they are needed. SAE J1939 does this (page 17b).</p>
+</section>
+
+<section>
+<h2 id='broadcast'>Broadcast</h2>
+<p>Every frame that is sent on the bus is received by all nodes that pass the acceptance checks. A node that is only interested in some identifiers ignores the rest. Because the same frame reaches everyone, a sensor value can be read by several controllers without extra transmissions.</p>
+<p>Broadcast also means that a faulty transmitter can disturb every node on the bus. Protection against this comes from the error detection and confinement mechanisms and from the higher-layer design, not from the frame format alone.</p>
+</section>
+
+<section>
+<h2 id='csma-cr'>CSMA/CR: carrier sense multiple access with collision resolution</h2>
+<p>CSMA/CR has three parts:</p>
+<ul>
+<li><strong>Carrier sense:</strong> a node waits for the bus to be idle before it starts. A frame end and the intermission must pass first.</li>
+<li><strong>Multiple access:</strong> several nodes may start at the same time. This is the case in which a collision can occur.</li>
+<li><strong>Collision resolution (CR):</strong> the bits of the identifier are sent one at a time. A dominant bit (logic 0) overwrites a recessive bit (logic 1) on the wired-AND bus. A node that sends recessive and reads dominant has lost arbitration. It stops transmitting and listens instead.</li>
+</ul>
+<p>The key property is that the winner's frame is not corrupted. Losing nodes do not destroy the winner's bits. They simply withdraw and retry later, when the bus is idle again. Compare this with CSMA/CD in Ethernet, where colliding frames are destroyed and the senders back off and retry.</p>
+</section>
+
+<section>
+<h2 id='priority-identifier'>Priority by identifier</h2>
+<p>During arbitration, the lower identifier value wins. Identifier 0x000 has the highest priority and identifier 0x7FF (for 11-bit identifiers) has the lowest. The priority is therefore a property of the message, not of the node that sends it. This allows a designer to assign priorities to messages at design time.</p>
+<p>Arbitration covers the identifier field and the RTR bit that follows it. If a data frame and a remote frame use the same identifier, the data frame wins, because its RTR bit is dominant. The full rules are covered in page 7.</p>
+</section>
+
+<section>
+<h2 id='real-time'>Real-time properties</h2>
+<p>CAN gives a clear priority order on the bus, so it can support hard real-time communication when the design is checked. Two properties matter.</p>
+<h3 id='bounded-latency'>Bounded latency for the highest priority</h3>
+<p>Once a frame starts, it runs to completion. A higher-priority message that becomes ready during that frame must wait for it to end. The highest-priority message can therefore be blocked by at most one lower-priority frame that is already on the bus. Error frames and overload frames can add delay, so a complete analysis should include them.</p>
+<h3 id='response-time-analysis'>Response time analysis</h3>
+<p>For lower-priority messages, the response time depends on the higher-priority traffic that can delay them. Response time analysis, described by Tindell, Hansson and Wellings (1994), computes a worst-case response time for each message from the message periods, the frame lengths and the priorities. The analysis must be redone when messages are added, periods change or the bit rate changes. The analysis gives an upper bound, so it should use worst-case frame lengths, as in the arithmetic in the worked examples.</p>
+<p>The analysis also depends on controller behavior, such as the transmit queue order and whether a message is re-queued after a lost arbitration. Check the controller's documentation and assumptions when you do the analysis.</p>
+</section>
+
+<section>
+<h2 id='error-confinement'>Error confinement</h2>
+<p>CAN nodes detect errors in several ways, including the CRC check, bit monitoring and bit stuffing checks. A node that sees an error sends an error frame, which causes every node to discard the frame. Each node keeps error counters, and a node with too many errors moves to an error-passive state and then to bus-off, where it stops transmitting. This stops a faulty node from blocking the bus. The details are in page 10.</p>
+</section>
+
+<section>
+<h2 id='diagram-bus'>Diagram: bus topology and arbitration</h2>
+<p>The diagram below shows three nodes on a shared bus with a termination resistor at each end. The termination absorbs reflections, and the bus is wired-AND.</p>
+<svg viewBox='0 0 720 220' role='img' aria-label='Three CAN nodes on a shared bus with termination at both ends'>
+  <rect x='20' y='60' width='660' height='6' fill='#444'/>
+  <text x='20' y='50' font-size='13'>CAN_H / CAN_L (twisted pair)</text>
+  <rect x='20' y='40' width='12' height='46' fill='#2e7d32'/>
+  <text x='40' y='34' font-size='12'>120 ohm</text>
+  <rect x='688' y='40' width='12' height='46' fill='#2e7d32'/>
+  <text x='540' y='34' font-size='12'>120 ohm</text>
+  <line x1='180' y1='66' x2='180' y2='130' stroke='#444' stroke-width='2'/>
+  <rect x='130' y='130' width='100' height='44' rx='6' fill='#1565c0'/>
+  <text x='180' y='157' text-anchor='middle' fill='#fff' font-size='13'>Node A</text>
+  <line x1='360' y1='66' x2='360' y2='130' stroke='#444' stroke-width='2'/>
+  <rect x='310' y='130' width='100' height='44' rx='6' fill='#1565c0'/>
+  <text x='360' y='157' text-anchor='middle' fill='#fff' font-size='13'>Node B</text>
+  <line x1='540' y1='66' x2='540' y2='130' stroke='#444' stroke-width='2'/>
+  <rect x='490' y='130' width='100' height='44' rx='6' fill='#1565c0'/>
+  <text x='540' y='157' text-anchor='middle' fill='#fff' font-size='13'>Node C</text>
+  <text x='20' y='205' font-size='12'>Each node taps the bus through a short stub. Long stubs reflect signals and limit the bit rate.</text>
+</svg>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='example-arbitration'>Example: which identifier wins?</h3>
+<p>Node A sends identifier 0x123 and node B sends 0x321. Both use 11-bit identifiers. Both start at the same time.</p>
+<ol>
+<li>Write each identifier as 11 bits, most significant bit first. 0x123 = 001 0010 0011. 0x321 = 011 0010 0001.</li>
+<li>Compare bit by bit. Bit 1: both 0. Bit 2: A sends 0, B sends 1. The bus carries 0 (dominant).</li>
+<li>B sent recessive and read dominant, so B loses. A keeps transmitting and sends the rest of its identifier with no loss.</li>
+<li>Result: A (0x123) wins because 0x123 is less than 0x321 (291 is less than 801 in decimal).</li>
+</ol>
+<pre class='diagram'><code>Bit (MSB first)  :  1  2  3  4  5  6  7  8  9 10 11
+Node A  (0x123)  :  0  0  1  0  0  1  0  0  0  1  1
+Node B  (0x321)  :  0  1  1  0  0  1  0  0  0  0  1
+Bus (wired AND)  :  0  0  1  0  0  1  0  0  0  1  1
+Node B status    :  sends 0 1, then withdraws after bit 2
+</code></pre>
+<p>The bus row is the bits that actually appear on the wire. Node B's bits after bit 2 are not sent, so the bus carries node A's bits from bit 3 onward.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-worst-latency'>Example: worst-case latency at 500 kbit/s</h3>
+<p>Take a standard frame with 8 data bytes. Use the worst-case length from the formula C = g + 8s + 13 + floor((g + 8s - 1) / 4), with g = 34 for standard frames and s = 8 bytes.</p>
+<ol>
+<li>Substitute: C = 34 + 64 + 13 + floor((34 + 64 - 1) / 4).</li>
+<li>Compute the floor term: floor(97 / 4) = floor(24.25) = 24.</li>
+<li>Sum: C = 34 + 64 + 13 + 24 = 135 bits.</li>
+<li>Bit time at 500 kbit/s: 1 / 500 000 = 2 us. Frame time: 135 x 2 us = 270 us.</li>
+<li>The highest-priority message can wait for one lower-priority frame already on the bus: 270 us. Its own frame then takes 270 us.</li>
+<li>Result: worst-case delay from ready to end of frame is 270 + 270 = 540 us. This ignores error frames and any other higher-priority messages. A full analysis must add them.</li>
+</ol>
+</div>
+
+<div class='example'>
+<h3 id='example-bus-load'>Example: bus load for ten messages</h3>
+<p>Ten standard 8-byte messages each repeat every 10 ms at 500 kbit/s. Use the 135-bit worst-case frame length from the previous example.</p>
+<ol>
+<li>Bits sent per 10 ms: 10 messages x 135 bits = 1350 bits.</li>
+<li>Bits available per 10 ms: 500 000 bit/s x 0.010 s = 5000 bits.</li>
+<li>Load: 1350 / 5000 = 0.27, or 27 percent.</li>
+<li>Result: the bus is 27 percent busy in the worst case. Designers often keep the load well below 100 percent so that lower-priority messages still meet their deadlines. The safe limit depends on the deadlines and must be checked with response time analysis.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Assuming a lower-priority message is never affected. It can be blocked by one frame that is already on the bus, and by any higher-priority traffic.</li>
+<li>Choosing identifiers by sender instead of by content and urgency. Priorities belong to messages, so the identifier scheme should follow the message timing needs.</li>
+<li>Using average bus load instead of worst case. A bus at 40 percent average load can still miss deadlines during bursts.</li>
+<li>Forgetting that a losing node retries. The retry adds delay, and a queue of such retries changes response times.</li>
+<li>Expecting address-based routing. CAN frames have no destination field, so filtering and routing happen in the receiver or in a gateway.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What happens to the winning frame when two nodes start a transmission at the same time?</summary>
+<p>The winner's frame is not corrupted. The bus is wired-AND, so the dominant bits of the winner overwrite the recessive bits of the loser during arbitration. The loser sees a dominant bit where it sent a recessive bit, stops, and listens. The winner continues without retransmitting.</p>
+</details>
+<details>
+<summary>Which identifier wins arbitration: 0x0F0 or 0x100?</summary>
+<p>0x0F0 wins. Written as 11 bits, 0x0F0 is 000 1111 0000 and 0x100 is 001 0000 0000. The first two bits are equal (0 and 0), and at bit 3 the 0x0F0 frame sends 0 while 0x100 sends 1. The dominant 0 wins at bit 3.</p>
+</details>
+<details>
+<summary>What is the worst-case frame time for a standard 8-byte frame at 500 kbit/s?</summary>
+<p>The worst-case length is 135 bits, from the formula with g = 34 and s = 8. At 2 us per bit, the frame takes 270 us.</p>
+</details>
+<details>
+<summary>Why can the highest-priority message still be delayed?</summary>
+<p>CAN frames are not preempted. If a lower-priority frame has just started, the highest-priority message waits for it to end. Error frames and overload frames can add further delay.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Covers arbitration, frame structure and error handling.</li>
+<li>Bosch, CAN Specification Version 2.0 (1991).</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", Proceedings of the IEEE Real-Time Systems Symposium, 1994.</li>
+</ul>
+<p>See also the <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. The index is at <a href='../index.html'>home</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

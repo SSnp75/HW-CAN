@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>4. Standards and specifications | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>4. Standards and specifications</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Name the parts of ISO 11898 and state the scope of each.</li>
+<li>Distinguish the Bosch specifications (CAN 2.0A/2.0B, CAN FD) from the ISO standards and the CiA recommendations.</li>
+<li>Choose the right standard for a question about frame format, physical layer, cabling or application profile.</li>
+<li>Calculate bit time, sample point and the maximum bus length for a given bit rate.</li>
+<li>Know which values on this page must be checked against the current document before use.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-standards-relate'>How the standards relate</h2>
+<p>CAN is defined by several documents from different organizations. ISO 11898 is the formal international standard for the data link and physical layers. Bosch published the original CAN 2.0 specification and the CAN FD specification. CAN in Automation (CiA) publishes recommendations for higher-layer protocols and device profiles, such as CANopen. These are not the same kind of document, and a design usually cites several of them.</p>
+<p>When a question says "CAN", check which document it refers to. A frame-format question belongs to ISO 11898-1 or the Bosch specification. A connector question belongs to CiA 303-1. A question about CANopen objects belongs to CiA 301.</p>
+</section>
+
+<section>
+<h2 id='iso-11898'>The ISO 11898 family</h2>
+<p>ISO 11898 has five parts. Part 1 covers the data link layer, and parts 2, 3 and 5 cover physical layer variants. Part 4 defines time-triggered CAN.</p>
+<h3 id='iso-11898-1'>Part 1: data link layer (ISO 11898-1:2015)</h3>
+<p>This edition covers classic CAN and CAN FD. It defines frame formats, arbitration, bit stuffing, CRC, acknowledgement, error frames, error counters and states, and bit timing requirements. The 2015 edition is the one to check for CAN FD.</p>
+<h3 id='iso-11898-2'>Part 2: high-speed physical layer (ISO 11898-2:2016)</h3>
+<p>Defines the high-speed medium access unit, used for most powertrain and industrial networks. It specifies the differential signal levels, termination and bus behaviour at high bit rates.</p>
+<h3 id='iso-11898-3'>Part 3: low-speed fault-tolerant physical layer (ISO 11898-3:2006)</h3>
+<p>Defines a physical layer that keeps communicating when one of the two wires fails, at lower bit rates. It is used in body networks where fault tolerance matters more than speed.</p>
+<h3 id='iso-11898-4'>Part 4: time-triggered CAN (ISO 11898-4:2004)</h3>
+<p>Defines TTCAN, which uses a time master and reference messages to build a time-triggered schedule on top of CAN. Check the standard for the exact procedures.</p>
+<h3 id='iso-11898-5'>Part 5: high-speed physical layer with low-power mode (ISO 11898-5:2007)</h3>
+<p>Adds a low-power mode to the high-speed physical layer. The transceiver can sleep and wake on bus activity, which is important for battery-powered nodes and vehicles with parked-state power limits.</p>
+<h3 id='iso-16845'>Conformance test plans (ISO 16845 series)</h3>
+<p>The ISO 16845 series defines conformance tests for CAN transceivers and controllers. Verify the part numbers and their current editions before you cite them in a test plan.</p>
+</section>
+
+<section>
+<h2 id='can-2-0-spec'>CAN 2.0A and 2.0B</h2>
+<p>Bosch published CAN 2.0 in 1991. Part A uses 11-bit identifiers, and part B uses 29-bit identifiers. A node that supports 2.0B also handles 2.0A frames. Both formats are defined by the classic CAN frame structure that the ISO standard later covered. The data field carries 0 to 8 bytes.</p>
+</section>
+
+<section>
+<h2 id='can-fd-spec'>CAN FD (Bosch 2012)</h2>
+<p>Bosch published CAN FD specification 1.0 in 2012. CAN FD keeps the arbitration and error handling of classic CAN. The data field can be up to 64 bytes, and the data phase can run at a higher bit rate than the nominal phase. ISO 11898-1:2015 includes CAN FD.</p>
+<p>Data length codes 9 to 15 map to 12, 16, 20, 24, 32, 48 and 64 bytes. A classic CAN controller cannot decode CAN FD frames, so a network that mixes the two needs a design check.</p>
+</section>
+
+<section>
+<h2 id='can-xl-spec'>CAN XL (CiA 610 series)</h2>
+<p>CAN XL is defined by the CiA 610 series. It is intended to carry larger payloads, with payloads from 1 to 2048 bytes and a data phase of up to about 10 Mbit/s. These values are approximate. They must be checked against the current CiA 610 documents before use. Coexistence with classic CAN and CAN FD on one network is reported as a goal, so confirm the exact coexistence rules in the current document.</p>
+</section>
+
+<section>
+<h2 id='cia-recommendations'>CiA recommendations</h2>
+<p>CAN in Automation publishes recommendations that define higher-layer behaviour and cabling. The most used are listed below.</p>
+<ul>
+<li><strong>CiA 301:</strong> the CANopen application layer and communication profile. Defines the object dictionary, PDOs, SDOs, NMT and the predefined connection set.</li>
+<li><strong>CiA 303-1:</strong> cabling and connector specification, including the DB9 pin assignment.</li>
+<li><strong>CiA 401:</strong> device profile for generic I/O modules, built on CiA 301.</li>
+<li><strong>CiA 402:</strong> device profile for drives and motion control, built on CiA 301.</li>
+<li><strong>CiA 610 series:</strong> CAN XL. Check the current parts before use.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='related-standards'>Related standards</h2>
+<p>Other standards define the higher layers and related networks that are often used with CAN.</p>
+<ul>
+<li>ISO 15765-2 (ISO-TP) and ISO 14229-1 (UDS): diagnostics on CAN.</li>
+<li>ISO 11783 (ISOBUS): agricultural networks, based on SAE J1939.</li>
+<li>SAE J1939 series: heavy-vehicle networks at 250 kbit/s.</li>
+<li>ISO 17458 (FlexRay) and ISO 17987 (LIN): other automotive networks.</li>
+<li>IEC 61162-3 and NMEA 2000: marine networks. NMEA 2000 is built on CAN.</li>
+<li>ODVA DeviceNet: industrial network built on CAN.</li>
+<li>AUTOSAR specifications for the CAN driver, CAN interface, COM, CanTp and SecOC.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='standards-table'>Table of standards and scope</h2>
+<table>
+<thead>
+<tr><th>Document</th><th>Scope</th><th>Note</th></tr>
+</thead>
+<tbody>
+<tr><td>Bosch CAN 2.0 (1991)</td><td>Classic CAN frames, 11-bit (2.0A) and 29-bit (2.0B) identifiers</td><td>Original specification. Reference for the frame format history.</td></tr>
+<tr><td>ISO 11898-1:2015</td><td>Data link layer, classic CAN and CAN FD</td><td>Main ISO reference for the protocol.</td></tr>
+<tr><td>ISO 11898-2:2016</td><td>High-speed physical layer</td><td>Most common physical layer.</td></tr>
+<tr><td>ISO 11898-3:2006</td><td>Low-speed fault-tolerant physical layer</td><td>Used where wire failure tolerance matters.</td></tr>
+<tr><td>ISO 11898-4:2004</td><td>Time-triggered CAN (TTCAN)</td><td>Check the standard for procedures and the current edition.</td></tr>
+<tr><td>ISO 11898-5:2007</td><td>High-speed physical layer with low-power mode</td><td>Transceiver sleep and wake.</td></tr>
+<tr><td>Bosch CAN FD 1.0 (2012)</td><td>Flexible data rate and 64-byte data field</td><td>Bosch specification. ISO 11898-1:2015 includes it.</td></tr>
+<tr><td>CiA 610 series</td><td>CAN XL</td><td>Check parts and values in the current document.</td></tr>
+<tr><td>CiA 301</td><td>CANopen application layer and communication profile</td><td>Higher layer. Predefined identifiers are defaults.</td></tr>
+<tr><td>CiA 303-1</td><td>Cabling and connectors</td><td>DB9 pin assignment and cable recommendations.</td></tr>
+<tr><td>CiA 401 and 402</td><td>I/O and drive device profiles</td><td>Built on CiA 301.</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 id='diagram-bit-time'>Diagram: one bit time</h2>
+<p>Every bit is divided into time quanta (tq). The segments below set the sample point.</p>
+<pre class='diagram'><code>+----------+-------------------+--------------+--------------+
+| Sync_Seg | Prop_Seg          | Phase_Seg1   | Phase_Seg2   |
+|   1 tq   |                   |              |              |
++----------+-------------------+--------------+--------------+
+                                             ^ sample point (end of Phase_Seg1)
+
+Total tq per bit = 1 + Prop_Seg + Phase_Seg1 + Phase_Seg2
+Sample point      = (1 + Prop_Seg + Phase_Seg1) / total tq
+</code></pre>
+<p>The sample point is where the receiver reads the bit. The receiver resynchronizes on edges in the bus signal, and the segment lengths decide how far it can drift.</p>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='example-bit-timing'>Example: bit timing at 500 kbit/s with 16 tq</h3>
+<p>Target: 500 kbit/s, 16 time quanta per bit, 8 MHz CAN clock with BRP = 1, sample point near 87.5 percent.</p>
+<ol>
+<li>Bit time: 1 / 500 000 bit/s = 2 us.</li>
+<li>Time quantum: tq = BRP / f_clk = 1 / 8 000 000 Hz = 125 ns.</li>
+<li>Check the count: 2 us / 125 ns = 16 tq per bit.</li>
+<li>Choose Sync_Seg = 1, Prop_Seg = 5, Phase_Seg1 = 8. Then Phase_Seg2 = 16 - 14 = 2.</li>
+<li>Sample point: (1 + 5 + 8) / 16 = 14 / 16 = 0.875, or 87.5 percent.</li>
+<li>Resynchronization jump width: SJW may be at most min(Phase_Seg1, Phase_Seg2) = min(8, 2) = 2 tq.</li>
+<li>Oscillator tolerance (approximate): df_max = min(8, 2) / (2 x (13 x 16 - 2)) = 2 / 412 = 0.0049, or about 0.5 percent.</li>
+<li>Result: 2 us bit time, 125 ns tq, sample point 87.5 percent, SJW 2 tq. The tolerance figure is an approximation. Check the controller reference manual, which may store each segment value minus one.</li>
+</ol>
+</div>
+
+<div class='example'>
+<h3 id='example-bus-length'>Example: does a 60 m network work at each bit rate?</h3>
+<p>Use the approximate maximum bus lengths from CiA 301 and ISO guidance: 1 Mbit/s about 25 m (some sources give 40 m), 800 kbit/s 50 m, 500 kbit/s 100 m, 250 kbit/s 250 m. The values depend on cable and transceiver.</p>
+<ol>
+<li>Required length: 60 m.</li>
+<li>At 1 Mbit/s: limit about 25 m (or 40 m). 60 m exceeds both, so the bus does not work at this rate.</li>
+<li>At 800 kbit/s: limit 50 m. 60 m exceeds it.</li>
+<li>At 500 kbit/s: limit 100 m. 60 m is within it.</li>
+<li>At 250 kbit/s: limit 250 m. 60 m is within it, with margin.</li>
+<li>Result: a 60 m bus works at 500 kbit/s or lower, and not at 800 kbit/s or 1 Mbit/s. Confirm the cable and transceiver before you commit to the design.</li>
+</ol>
+</div>
+
+<div class='example'>
+<h3 id='example-fd-data-phase'>Example: CAN FD data field time</h3>
+<p>A CAN FD frame with 64 data bytes, nominal 500 kbit/s and data phase 2 Mbit/s. Count only the data field, to show the effect of the faster phase.</p>
+<ol>
+<li>Data field bits: 64 bytes x 8 = 512 bits.</li>
+<li>Data-phase bit time: 1 / 2 000 000 = 0.5 us.</li>
+<li>Data field time: 512 x 0.5 us = 256 us.</li>
+<li>Result: the data field takes 256 us. The full frame also has arbitration, CRC, stuff bits and trailing fields, which this calculation leaves out. For the full frame time, use the standard's frame structure.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='verify'>What to verify against the current document</h2>
+<p>The values on this page are reference values. Verify the following against the current published documents before you use them in a design or a test:</p>
+<ul>
+<li>The edition and year of each ISO 11898 part, and any amendment.</li>
+<li>Maximum bus length and stub length for your bit rate, cable and transceiver. The values here are approximate.</li>
+<li>The CAN XL payload, data-phase rate and coexistence rules in the CiA 610 series.</li>
+<li>The CAN FD data-length code table and the CRC polynomials for each frame size.</li>
+<li>The oscillator tolerance formula and the sample-point limits for your controller.</li>
+<li>The CiA 301 predefined connection set, which is the default and can be changed.</li>
+<li>The ISO 16845 part numbers for conformance testing.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Citing ISO 11898 without a part number. The parts cover different layers and speeds.</li>
+<li>Treating the 2015 ISO 11898-1 as optional for CAN FD. It is the edition that includes CAN FD.</li>
+<li>Using a bus length from a table without checking cable, transceiver and stub length.</li>
+<li>Assuming CiA 301 identifiers are fixed. They are defaults and can be changed.</li>
+<li>Computing sample point from the wrong segments. The sample point excludes Phase_Seg2.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What is the bit time at 500 kbit/s, and how many 125 ns time quanta does it contain?</summary>
+<p>The bit time is 2 us. 2 us / 125 ns = 16 time quanta.</p>
+</details>
+<details>
+<summary>What sample point do Sync_Seg = 1, Prop_Seg = 5, Phase_Seg1 = 8 and total 16 tq give?</summary>
+<p>87.5 percent. The sample point is (1 + 5 + 8) / 16 = 14 / 16.</p>
+</details>
+<details>
+<summary>A 40 m bus at 1 Mbit/s: does it fit the table?</summary>
+<p>It is borderline. The table gives about 25 m, and some sources give 40 m. Whether the bus works depends on the cable and transceiver, so verify against the current document and the transceiver datasheet.</p>
+</details>
+<details>
+<summary>Which document defines the CANopen predefined connection set?</summary>
+<p>CiA 301. The identifiers in that set are defaults that can be changed.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+<li>ISO 11898-2:2016, Part 2: High-speed medium access unit.</li>
+<li>ISO 11898-3:2006, Part 3: Low-speed, fault-tolerant, medium-dependent interface.</li>
+<li>ISO 11898-4:2004, Part 4: Time-triggered communication.</li>
+<li>ISO 11898-5:2007, Part 5: High-speed medium access unit with low-power mode.</li>
+<li>ISO 16845 series, Road vehicles, Controller area network (CAN), conformance test plans.</li>
+<li>Bosch, CAN Specification Version 2.0 (1991).</li>
+<li>Robert Bosch GmbH, CAN with Flexible Data-Rate (CAN FD) Specification, version 1.0 (2012).</li>
+<li>CiA 301, CANopen application layer and communication profile.</li>
+<li>CiA 303-1, Cabling and connector specification.</li>
+<li>CiA 401, CANopen device profile for generic I/O modules; CiA 402, CANopen device profile for drives and motion control.</li>
+<li>CiA 610 series, CAN XL. Check the current document numbers and versions.</li>
+</ul>
+<p>See also the <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. The index is at <a href='../index.html'>home</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

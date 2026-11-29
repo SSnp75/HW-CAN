@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>1. Introduction and history | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>1. Introduction and history</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain what a Controller Area Network (CAN) is and which problem it was designed to solve.</li>
+<li>Describe how Bosch's development of CAN from 1983 led to CAN 2.0 in 1991.</li>
+<li>Trace the main steps from CAN 2.0 to CAN FD (2012) and the later CAN XL work.</li>
+<li>Calculate how much wiring a shared bus saves compared with point-to-point links.</li>
+<li>List the main application domains of CAN and the kinds of devices that use it.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='why-can-exists'>Why CAN exists</h2>
+<p>A modern vehicle, machine or ship contains many electronic control units (ECUs). Each unit reads sensors, drives actuators, or both. Before a shared bus, each pair of units that needed to exchange data had its own wires. The number of links grows quickly with the number of units, which adds weight, cost and failure points.</p>
+<p>CAN solves this with a single shared bus. Every node connects to the same two-wire differential pair, named CAN_H and CAN_L. Any node can send a message onto the bus, and every other node receives it. Adding a node adds one connection to the bus instead of one connection to every other node.</p>
+<p>Electrically noisy environments such as engine bays and industrial drives also motivated the design. The differential signalling rejects common-mode noise. The protocol adds checks, namely a 15-bit CRC, bit stuffing checks and frame-format checks, so that corrupted frames are detected and retransmitted.</p>
+</section>
+
+<section>
+<h2 id='origin-bosch'>Origin at Bosch (1983)</h2>
+<p>Bosch began developing CAN in 1983 for in-vehicle networking. The goal was a robust serial bus for the electronic systems of road vehicles. The development was driven by the growing number of ECUs in cars and by the wiring harness cost that came with them.</p>
+<p>The early CAN controllers came from several chip makers. Commonly cited examples are the Intel 82526 and 82527 and the Philips 82C200. The exact details of each device should be checked against its own datasheet.</p>
+</section>
+
+<section>
+<h2 id='can-2-0'>CAN 2.0 (1991)</h2>
+<p>Bosch published the CAN specification version 2.0 in 1991. It has two parts:</p>
+<ul>
+<li><strong>CAN 2.0A</strong> uses 11-bit identifiers (standard frame format).</li>
+<li><strong>CAN 2.0B</strong> uses 29-bit identifiers (extended frame format). A 2.0B controller can also handle 2.0A frames.</li>
+</ul>
+<p>Classic CAN payloads are 0 to 8 bytes per frame. The identifier also sets the priority of a message during arbitration. Both points are covered in later pages.</p>
+</section>
+
+<section>
+<h2 id='first-production-use'>First production use (1992)</h2>
+<p>Mercedes-Benz is commonly cited as the first manufacturer to use CAN in production, in the W140 S-Class in 1992.</p>
+</section>
+
+<section>
+<h2 id='can-fd'>CAN FD (2012)</h2>
+<p>CAN FD (Flexible Data-rate) keeps the CAN arbitration and error handling but extends the frame in two ways. The data field can carry up to 64 bytes. The data phase can also run at a higher bit rate than the arbitration phase. Bosch published the CAN FD specification 1.0 in 2012. The details of CAN FD are covered in page 15.</p>
+<p>ISO 11898-1:2015 includes CAN FD in the data link layer, so CAN FD is part of the ISO standard as well as the Bosch specification.</p>
+</section>
+
+<section>
+<h2 id='later-developments'>Later developments</h2>
+<p>CAN XL is the next step in the CAN family. The CiA 610 series is the usual reference for it. Payloads are larger than CAN FD and the data phase is faster, with figures that depend on the final specification. Check the current CiA 610 documents before you rely on any CAN XL value. Page 16 covers the details that are available.</p>
+</section>
+
+<section>
+<h2 id='applications'>Applications</h2>
+<p>CAN is used across several industries. The same protocol core appears in each, with different higher-layer protocols on top (see the OSI mapping page).</p>
+<ul>
+<li><strong>Automotive:</strong> powertrain, chassis, body and diagnostic networks. Diagnostics use ISO-TP and UDS.</li>
+<li><strong>Industrial:</strong> factory automation, motion control and machine networks, often with CANopen.</li>
+<li><strong>Medical:</strong> equipment such as infusion pumps and diagnostic instruments, usually with a vendor or CANopen-based profile.</li>
+<li><strong>Marine:</strong> engine and navigation networks. NMEA 2000 is built on CAN.</li>
+<li><strong>Aerospace:</strong> avionics and aircraft subsystems, with system-specific profiles and requirements.</li>
+</ul>
+<p>Each domain uses its own profile or standard, so compatibility depends on the profile and not only on the physical bus.</p>
+</section>
+
+<section>
+<h2 id='diagram-timeline'>Timeline diagram</h2>
+<p>The timeline below places the milestones from this page on one axis. The years for 1983 and 1992 are commonly cited.</p>
+<svg viewBox='0 0 720 160' role='img' aria-label='Timeline of CAN milestones from 1983 to 2012 and later'>
+  <line x1='40' y1='80' x2='680' y2='80' stroke='#444' stroke-width='3'/>
+  <circle cx='80' cy='80' r='7' fill='#1565c0'/>
+  <text x='80' y='60' text-anchor='middle' font-size='13'>1983</text>
+  <text x='80' y='110' text-anchor='middle' font-size='12'>Bosch starts CAN</text>
+  <circle cx='230' cy='80' r='7' fill='#1565c0'/>
+  <text x='230' y='60' text-anchor='middle' font-size='13'>1991</text>
+  <text x='230' y='110' text-anchor='middle' font-size='12'>CAN 2.0A and 2.0B</text>
+  <circle cx='370' cy='80' r='7' fill='#1565c0'/>
+  <text x='370' y='60' text-anchor='middle' font-size='13'>1992</text>
+  <text x='370' y='110' text-anchor='middle' font-size='12'>First production use</text>
+  <circle cx='520' cy='80' r='7' fill='#1565c0'/>
+  <text x='520' y='60' text-anchor='middle' font-size='13'>2012</text>
+  <text x='520' y='110' text-anchor='middle' font-size='12'>CAN FD 1.0</text>
+  <circle cx='650' cy='80' r='7' fill='#1565c0'/>
+  <text x='650' y='60' text-anchor='middle' font-size='13'>Later</text>
+  <text x='650' y='110' text-anchor='middle' font-size='12'>CAN XL (CiA 610)</text>
+</svg>
+</section>
+
+<section>
+<h2 id='wiring-reduction'>Wiring reduction</h2>
+<p>With point-to-point links, n nodes that all talk to each other need n(n-1)/2 links. Each link uses its own wires. A shared bus needs one trunk of two wires, with a short drop to each node. The worked example below puts numbers on this.</p>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='example-wiring-count'>Example: wiring for 10 nodes</h3>
+<p>Compare a full mesh of point-to-point links with one shared CAN bus.</p>
+<ol>
+<li>Formula for a full mesh: links = n(n-1)/2.</li>
+<li>Substitute n = 10: links = 10 x 9 / 2 = 45 links.</li>
+<li>Each point-to-point link uses 2 wires, so the mesh needs 45 x 2 = 90 wires.</li>
+<li>The shared bus uses one 2-wire trunk plus one short drop per node. Ten drops are needed, and the trunk is the same for every node.</li>
+<li>Result: the bus needs far fewer long wires. The exact saving depends on cable routing and connector count.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating CAN 2.0 and CAN FD as the same. CAN FD frames can carry 64 bytes and use a faster data phase, so a classic CAN controller cannot read them.</li>
+<li>Assuming the dates are exact everywhere. The 1983 and 1992 dates are commonly cited, and sources differ in detail.</li>
+<li>Assuming that any CAN-based network is interoperable. The higher-layer profile (CANopen, J1939, UDS) defines the meaning of the data.</li>
+<li>Using CAN for hard real-time control without checking bus load and response time. Page 2 covers the timing rules.</li>
+<li>Assuming that a single 2-wire bus can serve any node count. The bus transceiver and the bus length limit the number of nodes.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Why did Bosch design CAN instead of using point-to-point wiring?</summary>
+<p>Point-to-point wiring grows as n(n-1)/2 links for n nodes that all talk to each other. A shared two-wire bus connects every node to the same trunk, which cuts the wiring and keeps the design noise robust through differential signalling.</p>
+</details>
+<details>
+<summary>In which year did Bosch publish CAN 2.0, and what does 2.0B add?</summary>
+<p>Bosch published CAN 2.0 in 1991. Part 2.0A uses 11-bit identifiers. Part 2.0B adds 29-bit identifiers.</p>
+</details>
+<details>
+<summary>What does CAN FD change compared with classic CAN?</summary>
+<p>CAN FD allows up to 64 data bytes per frame and runs the data phase at a higher bit rate than the arbitration phase. Bosch published CAN FD 1.0 in 2012.</p>
+</details>
+<details>
+<summary>Name two application areas of CAN and one higher-layer protocol used in each.</summary>
+<p>Automotive diagnostics use ISO-TP and UDS (ISO 14229-1). Industrial machines commonly use CANopen (CiA 301). Marine networks use NMEA 2000, which is built on CAN. Any of these pairs is a valid answer.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>Bosch, CAN Specification Version 2.0 (1991), parts A and B.</li>
+<li>Robert Bosch GmbH, CAN with Flexible Data-Rate (CAN FD) Specification, version 1.0 (2012).</li>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+<li>CiA 610 series, CAN XL specifications (CAN in Automation). Check the current document numbers and versions.</li>
+</ul>
+<p>See also the <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. The index is at <a href='../index.html'>home</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>3. OSI/ISO model mapping | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>3. OSI/ISO model mapping</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Name the seven OSI layers and state which ones CAN specifies.</li>
+<li>Explain which standard defines the CAN data link layer and which defines the physical layer.</li>
+<li>Identify what the higher-layer protocols (CANopen, SAE J1939, ISO-TP, UDS, AUTOSAR) add on top of CAN.</li>
+<li>Calculate how many ISO-TP frames a payload needs, and how many J1939 transport packets it needs.</li>
+<li>Decide which layer a given protocol feature belongs to when you read a specification.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='osi-overview'>The OSI reference model</h2>
+<p>The OSI reference model (ISO/IEC 7498-1) divides network communication into seven layers. Each layer offers services to the layer above and uses services from the layer below. The model is a reference, not a protocol. Real networks often merge or skip layers.</p>
+<ol>
+<li>Physical: signals on the medium, voltage levels, bit rate, connectors.</li>
+<li>Data link: frames, medium access, error detection, acknowledgement.</li>
+<li>Network: addressing and routing between networks.</li>
+<li>Transport: segmentation, reassembly, flow control of messages.</li>
+<li>Session: dialogue control and synchronization.</li>
+<li>Presentation: data encoding, format and representation.</li>
+<li>Application: the meaning of the data for the user program.</li>
+</ol>
+</section>
+
+<section>
+<h2 id='can-layers'>What CAN specifies</h2>
+<p>CAN defines the bottom two layers. ISO 11898-1 covers the data link layer: frame formats, arbitration, bit stuffing, CRC, acknowledgement, error signalling and error confinement. ISO 11898-2 covers the high-speed physical layer, and ISO 11898-3 covers the low-speed fault-tolerant physical layer. ISO 11898-5 adds a high-speed physical layer with a low-power mode.</p>
+<p>CAN does not define the network layer, the transport layer, the session or presentation layer, or the application layer. Those are left to higher-layer protocols. Because of this, two CAN nodes can exchange frames correctly but still not understand each other's data. The higher-layer protocol defines the meaning of the identifiers and data bytes.</p>
+<h3 id='physical-levels'>Physical layer levels (ISO 11898-2)</h3>
+<p>On the high-speed bus, a recessive bit (logic 1) is the idle state, with CAN_H and CAN_L both at about 2.5 V. A dominant bit (logic 0) drives CAN_H to about 3.5 V and CAN_L to about 1.5 V, a differential of about 2 V. The minimum dominant differential is 1.5 V. These are typical values. Check the transceiver datasheet and the standard for the exact limits, including the common-mode range.</p>
+<h3 id='data-link-services'>Data link services provided by CAN</h3>
+<p>The CAN data link layer gives the rest of the stack three services: a frame with a message identifier and up to 8 bytes (classic CAN), a priority-based medium access method (CSMA/CR), and error detection with automatic retransmission of frames that are not delivered correctly. These services carry no addressing beyond the identifier, which means the network layer has to be provided above.</p>
+</section>
+
+<section>
+<h2 id='higher-layers'>What the higher layers provide</h2>
+<p>Each higher-layer protocol adds the layers that CAN leaves out. The table below lists the common choices, and each is covered in its own page.</p>
+<table>
+<thead>
+<tr><th>Protocol</th><th>Standard</th><th>Layers added on top of CAN</th></tr>
+</thead>
+<tbody>
+<tr><td>CANopen</td><td>CiA 301 (application layer and communication profile)</td><td>Application layer: object dictionary, PDO, SDO, NMT, heartbeat, emergency messages. Predefined identifiers are set by the connection set.</td></tr>
+<tr><td>SAE J1939</td><td>SAE J1939-21 (data link), J1939-71 (application), J1939-81 (network management)</td><td>Network layer with source addresses and address claim. Transport protocol for messages longer than 8 bytes. Application layer with parameter group numbers (PGNs).</td></tr>
+<tr><td>ISO-TP</td><td>ISO 15765-2</td><td>Transport and network layers: segmentation of payloads up to 4095 bytes (or more with extended length), flow control.</td></tr>
+<tr><td>UDS</td><td>ISO 14229-1</td><td>Application layer for diagnostics: services such as ReadDataByIdentifier, with positive and negative responses.</td></tr>
+<tr><td>AUTOSAR</td><td>AUTOSAR CAN and communication specifications (check the current release for part names)</td><td>Layered software: CAN driver, CAN interface, PDU router, COM (signal packing), CanTp (ISO-TP) and SecOC (message authentication).</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 id='diagram-layers'>Diagram: layer stack</h2>
+<p>The diagram places CAN in the OSI stack. The shaded layers are the ones that CAN specifies.</p>
+<svg viewBox='0 0 720 430' role='img' aria-label='OSI layers 1 to 7 with CAN covering layers 1 and 2 and higher-layer protocols above'>
+  <rect x='40' y='20' width='420' height='46' fill='#e3f2fd' stroke='#1565c0'/>
+  <text x='60' y='48' font-size='14'>7 Application: CANopen, J1939 application, UDS, AUTOSAR application</text>
+  <rect x='40' y='70' width='420' height='46' fill='#e3f2fd' stroke='#1565c0'/>
+  <text x='60' y='98' font-size='14'>6 Presentation: signal packing and scaling (for example AUTOSAR COM)</text>
+  <rect x='40' y='120' width='420' height='46' fill='#e3f2fd' stroke='#1565c0'/>
+  <text x='60' y='148' font-size='14'>5 Session: rarely used on CAN</text>
+  <rect x='40' y='170' width='420' height='46' fill='#e3f2fd' stroke='#1565c0'/>
+  <text x='60' y='198' font-size='14'>4 Transport: ISO-TP, J1939 TP/ETP, CanTp</text>
+  <rect x='40' y='220' width='420' height='46' fill='#e3f2fd' stroke='#1565c0'/>
+  <text x='60' y='248' font-size='14'>3 Network: J1939 source address, address claim</text>
+  <rect x='40' y='270' width='420' height='46' fill='#c8e6c9' stroke='#2e7d32'/>
+  <text x='60' y='298' font-size='14'>2 Data link: CAN frames, CSMA/CR, CRC, ISO 11898-1</text>
+  <rect x='40' y='320' width='420' height='46' fill='#c8e6c9' stroke='#2e7d32'/>
+  <text x='60' y='348' font-size='14'>1 Physical: CAN_H and CAN_L, ISO 11898-2/-3/-5</text>
+  <text x='490' y='48' font-size='13'>Application-layer protocols</text>
+  <text x='490' y='98' font-size='13'>Often part of the same layer</text>
+  <text x='490' y='198' font-size='13'>Added by ISO-TP and TP</text>
+  <text x='490' y='298' font-size='13'>Shaded green: specified by CAN</text>
+  <text x='40' y='400' font-size='13'>Layers 5 and 6 are frequently empty or merged into the application.</text>
+</svg>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='example-isotp-segments'>Example: ISO-TP frames for a 100-byte payload</h3>
+<p>Assume a classic CAN bus and an ISO-TP first frame that carries 6 data bytes, with consecutive frames that carry 7 data bytes each. Check the byte layout in ISO 15765-2 for the exact values before you rely on them.</p>
+<ol>
+<li>First frame carries 6 bytes. Remaining payload: 100 - 6 = 94 bytes.</li>
+<li>Each consecutive frame carries 7 bytes. Number needed: 94 / 7 = 13.43, which rounds up to 14.</li>
+<li>Total frames: 1 first frame + 14 consecutive frames = 15 frames.</li>
+<li>The sender waits for one flow-control frame after the first frame before it sends the consecutive frames. Adding that flow-control frame gives 16 frames on the bus in total.</li>
+<li>Result: a 100-byte payload needs 16 CAN frames. The 4-bit sequence number wraps from F back to 0 along the way.</li>
+</ol>
+</div>
+
+<div class='example'>
+<h3 id='example-j1939-tp'>Example: J1939 transport packets for 100 bytes</h3>
+<p>J1939 transport protocol sends the data in packets of 7 bytes each, and the maximum message is 1785 bytes (255 x 7).</p>
+<ol>
+<li>Packets needed: ceil(100 / 7) = ceil(14.29) = 15.</li>
+<li>The last packet carries 100 - 14 x 7 = 2 bytes, and the other 14 carry 7 bytes each.</li>
+<li>Check the limit: 100 bytes is below 1785 bytes, so TP can carry this payload.</li>
+<li>Result: 15 data packets, plus connection management frames for setup and acknowledgement. The exact frame count depends on the handshake, so read SAE J1939-21 for the full sequence.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating CAN as a complete network stack. CAN provides frames and medium access only. Without a higher-layer protocol, nodes have no agreed addressing or data meaning.</li>
+<li>Mixing up the physical layer standards. ISO 11898-2 is high-speed, ISO 11898-3 is low-speed fault-tolerant, and ISO 11898-5 is high-speed with low-power mode.</li>
+<li>Assuming an identifier is an address. In CAN it names a message, and in J1939 the source address is a separate field inside the identifier.</li>
+<li>Assuming ISO-TP and J1939 TP are interchangeable. They use different frame formats, limits and handshakes.</li>
+<li>Quoting voltage levels as exact limits. Use the transceiver datasheet and the standard.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which two OSI layers does CAN specify?</summary>
+<p>CAN specifies the physical layer (ISO 11898-2, -3 and -5) and the data link layer (ISO 11898-1). The layers above are left to higher-layer protocols.</p>
+</details>
+<details>
+<summary>Which layer provides segmentation of a 100-byte payload on classic CAN?</summary>
+<p>The transport layer. ISO-TP (ISO 15765-2) or J1939 TP provide segmentation and reassembly. CAN itself carries at most 8 bytes per frame.</p>
+</details>
+<details>
+<summary>How many J1939 TP data packets carry a 100-byte message?</summary>
+<p>15 packets. ceil(100 / 7) = 15, with 14 packets of 7 bytes and a last packet of 2 bytes.</p>
+</details>
+<details>
+<summary>Which standard defines the UDS diagnostic services?</summary>
+<p>ISO 14229-1 defines UDS. It is an application-layer protocol that runs on top of ISO-TP on classic CAN.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO/IEC 7498-1, Information technology, Open Systems Interconnection, Basic Reference Model (the OSI model).</li>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+<li>ISO 11898-2:2016, Part 2: High-speed medium access unit.</li>
+<li>ISO 11898-3:2006, Part 3: Low-speed, fault-tolerant, medium-dependent interface.</li>
+<li>ISO 11898-5:2007, Part 5: High-speed medium access unit with low-power mode.</li>
+<li>ISO 15765-2, Road vehicles, Diagnostic communication over Controller Area Network (DoCAN), Part 2: Transport protocol and network layer.</li>
+<li>ISO 14229-1, Road vehicles, Unified diagnostic services (UDS), Part 1: Specification and requirements.</li>
+<li>SAE J1939-21, Data Link Layer; SAE J1939-71, Vehicle Application Layer; SAE J1939-81, Network Management Protocol.</li>
+<li>CiA 301, CANopen application layer and communication profile.</li>
+</ul>
+<p>See also the <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. The index is at <a href='../index.html'>home</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>
