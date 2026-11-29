@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>10. Error handling and fault confinement | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>10. Error handling and fault confinement</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>State the increment and decrement rules for the transmit error counter (TEC) and the receive error counter (REC).</li>
+<li>Name the three fault-confinement states and the thresholds that move a node between them.</li>
+<li>Explain how a bus-off node recovers, and compute the minimum recovery time.</li>
+<li>Describe the structure of an error frame: error flag, superposition and error delimiter.</li>
+<li>Trace the counter values through a sequence of successful and failed frames.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='purpose'>Why fault confinement exists</h2>
+<p>A single faulty node can corrupt every frame on a CAN bus. A node with a stuck transmitter, a short circuit, or a bad clock keeps sending error flags or damaged frames, and the other nodes must repeat their frames. Fault confinement limits this damage. Each node counts its own errors. When its count grows, the node reduces its own influence on the bus, first by sending passive error flags and finally by disconnecting itself.</p>
+<p>Fault confinement does not repair the fault. It removes the faulty node from the traffic so that the rest of the network keeps working.</p>
+</section>
+
+<section>
+<h2 id='counters'>The two error counters</h2>
+<p>Each node keeps a transmit error counter (TEC) and a receive error counter (REC). Both start at 0 when the node starts. Counters never go below 0.</p>
+<table>
+<thead>
+<tr><th>Event</th><th>Change to TEC</th><th>Change to REC</th></tr>
+</thead>
+<tbody>
+<tr><td>Transmit error</td><td>+8</td><td>No change</td></tr>
+<tr><td>Receive error</td><td>No change</td><td>+1</td></tr>
+<tr><td>Successful transmission</td><td>-1</td><td>No change</td></tr>
+<tr><td>Successful reception</td><td>No change</td><td>-1</td></tr>
+</tbody>
+</table>
+<p>Each error changes only one counter. A transmit error adds 8 to TEC, so a node that repeatedly fails to send is removed from the bus after far fewer errors than a node that only fails to receive. A receive error adds only 1. A successful frame lowers its counter by 1, so a node with an intermittent fault can recover its counts over time.</p>
+<p>REC has a special rule when it is above 127. A successful reception then resets REC to a value in a narrow range just below 128. ISO 11898-1 defines the exact value, so check the standard before relying on it in a simulator or in a design document.</p>
+</section>
+
+<section>
+<h2 id='states'>Error-active, error-passive and bus-off</h2>
+<h3 id='error-active'>Error-active</h3>
+<p>A node is error-active when both TEC and REC are 127 or less. It is a full participant. When it detects an error, it sends an active error flag: six dominant bits. The dominant bits violate the bit stuffing rule or a fixed field, so every other node sees the error and discards the frame.</p>
+
+<h3 id='error-passive'>Error-passive</h3>
+<p>A node becomes error-passive when TEC or REC rises above 127, that is, when either counter reaches 128. An error-passive node still receives and transmits, but it sends a passive error flag: six recessive bits. A recessive flag cannot override a dominant bit on the bus, so the error-passive node cannot corrupt frames from other nodes. Its errors are still visible, but it does not interfere with the bus more than necessary.</p>
+<p>ISO 11898-1 also requires an error-passive transmitter to wait a suspend-transmission period before it starts another frame. Check the standard for the exact bit count.</p>
+
+<h3 id='bus-off'>Bus-off</h3>
+<p>A node enters bus-off when TEC rises above 255, that is, when TEC reaches 256. A bus-off node disconnects itself from the bus. It does not send frames, it does not drive the bus, and it does not acknowledge frames from others. The bus behaves as if the node were absent.</p>
+<p>Many controllers also raise an error-warning status when a counter reaches 96. This is a status flag in the controller, not a separate state. The exact register behavior depends on the controller.</p>
+
+<pre class='diagram'><code>        TEC and REC both 127 or less
+            +-------------------+
+            |   ERROR-ACTIVE    |  sends active error flag (6 dominant bits)
+            +-------------------+
+                 |          ^
+   TEC or REC    |          |   both counters back to 127 or less
+   above 127     |          |
+                 v          |
+            +-------------------+
+            |   ERROR-PASSIVE   |  sends passive error flag (6 recessive bits)
+            +-------------------+
+                 |
+   TEC above 255 |
+                 v
+            +-------------------+
+            |     BUS-OFF       |  no transmit, no acknowledge, no drive
+            +-------------------+
+                 |
+   128 occurrences of 11 recessive bits, counters reset
+                 v
+            back to ERROR-ACTIVE
+</code></pre>
+</section>
+
+<section>
+<h2 id='recovery'>Recovery from bus-off</h2>
+<p>Recovery needs 128 occurrences of 11 consecutive recessive bits. Each occurrence is a run of 11 recessive bits on the bus, and the node counts those runs. After the 128th run, the counters reset and the node returns to error-active. ISO 11898-1 gives the exact counting rules, including what happens when a dominant bit interrupts a run. This page follows the summary above.</p>
+<p>The minimum recovery time is 128 x 11 = 1408 bit times. At 500 kbit/s, one bit lasts 2 us, so the minimum is 1408 x 2 us = 2.816 ms. Bus traffic delays the count, because the node needs recessive runs. The real recovery time depends on bus load. Some controllers recover automatically, and others need software to restart them after bus-off. Check the controller configuration.</p>
+
+<h2 id='error-frame'>Error frame structure</h2>
+<p>An error frame consists of an error flag, possibly superposed flags from other nodes, and an error delimiter.</p>
+<ul>
+<li>Error flag. An error-active node sends six dominant bits. An error-passive node sends six recessive bits.</li>
+<li>Superposition. Other nodes that detect the error send their own flags at the same time. Flags overlap, and a dominant bit from any node wins on the wired-AND bus. Superposition can add up to six more dominant bits, so the dominant part of an error frame can be up to 12 bits.</li>
+<li>Error delimiter. Eight recessive bits. This gives the bus time to return to idle before the next frame.</li>
+</ul>
+<p>In total, an error frame lasts between 14 and 20 bit times, depending on how many flags overlap. Check the exact definition in ISO 11898-1.</p>
+<pre class='diagram'><code>Field                    Bits    Level        Sent by
+Error flag (active)        6     dominant     error-active node that detected the error
+Superposition           0 to 6   dominant     other nodes that detected the error
+Error delimiter            8     recessive    every node
+                         -----
+Total                  14 to 20 bit times
+</code></pre>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='counter-trace'>Example A: counter trace with 3 transmit errors and 5 successful transmits</h3>
+<p>Start: TEC = 0, REC = 0, error-active. Each event below changes TEC only.</p>
+<table>
+<thead>
+<tr><th>Event</th><th>Arithmetic</th><th>TEC after event</th><th>State</th></tr>
+</thead>
+<tbody>
+<tr><td>1. Transmit error</td><td>0 + 8</td><td>8</td><td>Error-active</td></tr>
+<tr><td>2. Transmit error</td><td>8 + 8</td><td>16</td><td>Error-active</td></tr>
+<tr><td>3. Transmit error</td><td>16 + 8</td><td>24</td><td>Error-active</td></tr>
+<tr><td>4. Successful transmission</td><td>24 - 1</td><td>23</td><td>Error-active</td></tr>
+<tr><td>5. Successful transmission</td><td>23 - 1</td><td>22</td><td>Error-active</td></tr>
+<tr><td>6. Successful transmission</td><td>22 - 1</td><td>21</td><td>Error-active</td></tr>
+<tr><td>7. Successful transmission</td><td>21 - 1</td><td>20</td><td>Error-active</td></tr>
+<tr><td>8. Successful transmission</td><td>20 - 1</td><td>19</td><td>Error-active</td></tr>
+</tbody>
+</table>
+<p>Final TEC = 19. The node is still error-active. Three errors raised the counter by 24, and five successful frames removed 5, so the net change is +19.</p>
+</div>
+
+<div class='example'>
+<h3 id='threshold-trace'>Example B: reaching the thresholds</h3>
+<p>Step 1. Error-passive by transmit errors. Starting from TEC = 0, each transmit error adds 8. After n errors, TEC = 8n. The node becomes error-passive when TEC is above 127. Check n = 16: 8 x 16 = 128, which is above 127. After 15 errors, TEC = 120, which is still error-active.</p>
+<p>Step 2. Bus-off by transmit errors. Bus-off happens when TEC is above 255. Check n = 32: 8 x 32 = 256, which is above 255, so the node goes bus-off on the 32nd consecutive transmit error. Check n = 31: 8 x 31 = 248, which is not above 255.</p>
+<p>Step 3. Error-passive by receive errors. Each receive error adds 1, so REC = 128 after 128 receive errors. At that point REC is above 127, and the node is error-passive. The same node would stay error-active after only 127 receive errors.</p>
+<p>Step 4. Recovery time at 125 kbit/s. Each bit lasts 1 / 125000 = 8 us. The minimum recovery is 1408 bits, so 1408 x 8 us = 11.264 ms.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Using >= where the standard uses >. Error-passive starts when a counter is above 127, so at 128. Bus-off starts when TEC is above 255, so at 256.</li>
+<li>Treating TEC and REC as one counter. Transmit and receive errors affect different counters with different step sizes.</li>
+<li>Assuming a bus-off node recovers after 128 bits. The count is 128 runs of 11 recessive bits, which is 1408 bits at minimum.</li>
+<li>Assuming an error-passive node cannot report errors. It reports them with a passive flag. The flag cannot corrupt other nodes' frames, but the error still counts.</li>
+<li>Forgetting that successful frames reduce the counters. A node that has a few errors and then runs cleanly will see its counters fall.</li>
+<li>Assuming every controller recovers from bus-off in the same way. Some recover automatically, and others need a software restart.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>A node has TEC = 130 and REC = 0. Which state is it in, and which flag does it send after an error?</summary>
+<p>Error-passive. TEC is above 127. After an error it sends a passive error flag of six recessive bits.</p>
+</details>
+<details>
+<summary>A node has TEC = 250 and then has one transmit error. What happens?</summary>
+<p>TEC becomes 258, which is above 255, so the node goes bus-off. It disconnects from the bus.</p>
+</details>
+<details>
+<summary>How many successful transmissions does a node with TEC = 24 need to reach TEC = 0, assuming no further errors?</summary>
+<p>24. Each successful transmission subtracts 1, so 24 successful transmissions bring the counter to 0.</p>
+</details>
+<details>
+<summary>Why does an error-passive node send recessive flags?</summary>
+<p>A recessive flag cannot overwrite a dominant bit on the bus. If an error-passive node sent dominant flags, it could corrupt frames from other nodes that are still transmitting. The recessive flag keeps the node from interfering with the bus.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the counter rules, error flags, error delimiter and bus-off recovery.</li>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, 1991. Original description of error handling and error counters.</li>
+<li>ISO 11898-2:2016, Road vehicles, Controller area network (CAN), Part 2: High-speed medium access unit. Background on the physical layer that affects error rates.</li>
+</ul>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>9. Error detection and CRC-15 | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>9. Error detection and CRC-15</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Name the five error types a CAN node can detect, and state which node detects each one.</li>
+<li>Explain how bit monitoring, bit stuffing, the CRC check and the fixed-form checks catch a corrupted frame.</li>
+<li>Describe the CRC-15 generator polynomial and the errors it is guaranteed to detect.</li>
+<li>Compute a CRC by polynomial long division, and by the CRC-15 shift-register algorithm.</li>
+<li>Explain why a detected error leads to an error frame and a retransmission.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='why-detection'>Why CAN checks every frame</h2>
+<p>CAN has no application-level acknowledgement. The only acknowledgement is the ACK slot inside each frame. Each node checks each frame itself, in hardware, while the frame is on the bus. A frame that fails a check is rejected by the nodes that saw the error, and they signal it by sending an error flag. The transmitter then repeats the frame automatically. A frame delivered to the application has passed these checks.</p>
+<p>Four mechanisms work together:</p>
+<ul>
+<li>Bit monitoring. The transmitter compares every bit it sends with the level it reads back from the bus.</li>
+<li>Bit stuffing. A forced opposite bit after five equal bits. A violation is a stuff error.</li>
+<li>CRC-15. A 15-bit checksum over the unstuffed frame bits from SOF to the end of the data field.</li>
+<li>Fixed-form and acknowledgement checks. Some fields must have fixed levels, and the ACK slot must be overwritten by at least one receiver.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='error-types'>The five error types</h2>
+<p>ISO 11898-1 defines five error types. The table summarizes the trigger, the detecting node and a typical cause. Exact conditions, including the exceptions noted below, are in the standard.</p>
+<table>
+<thead>
+<tr><th>Error</th><th>Triggered by</th><th>Detected by</th><th>Typical cause</th></tr>
+</thead>
+<tbody>
+<tr><td>Bit error</td><td>The transmitter reads back a level different from the one it sent.</td><td>The transmitter only.</td><td>Noise, a shorted or stuck transceiver, a wiring fault.</td></tr>
+<tr><td>Stuff error</td><td>Six equal bits in a row in the stuffed region, or a stuff bit with the wrong level.</td><td>Every node that monitors the bit.</td><td>A corrupted bit, noise, a faulty controller that misstuffs.</td></tr>
+<tr><td>CRC error</td><td>The CRC calculated by the receiver differs from the received CRC sequence.</td><td>Receivers.</td><td>Corruption in the data field or the CRC field.</td></tr>
+<tr><td>Form error</td><td>A dominant bit in the CRC delimiter, ACK delimiter or EOF, where a recessive bit is required.</td><td>Every node that monitors the fixed-form field.</td><td>Noise, a controller with a wrong frame layout, a bit timing fault.</td></tr>
+<tr><td>ACK error</td><td>No node drives the ACK slot dominant.</td><td>The transmitter only.</td><td>No other node on the bus, all receivers filtering the frame out, an open wire, or a bit rate mismatch.</td></tr>
+</tbody>
+</table>
+
+<h3 id='bit-error'>Bit error</h3>
+<p>The transmitter sends one bit per bit time and samples the bus at the sample point. If the level it reads differs from the level it drove, it raises a bit error. Two cases are not bit errors:</p>
+<ul>
+<li>Arbitration. A transmitter that sends a recessive bit during arbitration and reads a dominant bit has lost arbitration. It stops transmitting and becomes a receiver. This is normal operation.</li>
+<li>ACK slot. The transmitter sends a recessive ACK slot, and receivers overwrite it with a dominant bit. That is the expected result.</li>
+</ul>
+<p>Only the transmitter detects a bit error because only the transmitter knows what it sent.</p>
+
+<h3 id='stuff-error'>Stuff error</h3>
+<p>Between SOF and the end of the CRC sequence, the transmitter inserts a bit of the opposite level after every five equal bits. Two conditions are stuff errors. The first is six equal bits in a row inside the stuffed region. The second is a stuff bit whose level equals the previous five bits. Because the bus is monitored bit by bit, every node can see these violations, and each one raises the error.</p>
+
+<h3 id='crc-error'>CRC error</h3>
+<p>Each receiver calculates the CRC-15 over the destuffed bits from SOF to the end of the data field, then compares the result with the 15 CRC bits it received. A difference is a CRC error. The receiver then sends an error flag.</p>
+
+<h3 id='form-error'>Form error</h3>
+<p>The CRC delimiter, the ACK delimiter and the seven-bit end-of-frame (EOF) must be recessive. A dominant bit in any of these is a form error. ISO 11898-1 gives receivers a different rule for a dominant bit in the last bit of EOF. Check the exact wording in the standard before relying on that rule in a design.</p>
+
+<h3 id='ack-error'>ACK error</h3>
+<p>The transmitter sends a recessive ACK slot. Every receiver that accepted the frame correctly drives that slot dominant. If the transmitter reads only recessive levels, it raises an ACK error. A single node on a bus always produces ACK errors, because nobody acknowledges its frames. Its frames repeat until it is switched to a bus-off state. This is the usual first symptom of a lone node on the bench.</p>
+</section>
+
+<section>
+<h2 id='crc-polynomial'>The CRC-15 polynomial</h2>
+<p>A CRC treats the bit string as a polynomial over GF(2), and divides it by a fixed generator polynomial. The remainder is the checksum. The CAN generator is:</p>
+<p>G(x) = x^15 + x^14 + x^10 + x^8 + x^7 + x^4 + x^3 + 1, written in hex as 0x4599.</p>
+<p>The hex value holds the coefficients of x^14 down to x^0. The x^15 term is implicit. The polynomial has eight terms, which is an even number. An even term count means G(1) = 0, so G(x) is divisible by (x + 1). That single fact gives the first guarantee below.</p>
+<p>The initial register value is 0. The CRC is computed over unstuffed bits, MSB first, and the 15 result bits are sent MSB first.</p>
+
+<h2 id='hamming-distance'>Hamming distance and error coverage</h2>
+<p>The Hamming distance (HD) of a code is the smallest number of bit flips that turns one valid codeword into another. A code with HD = d detects every error pattern with fewer than d flipped bits. HD depends on the message length, so a single HD value is only meaningful for a stated length.</p>
+<p>The properties below follow from the polynomial itself:</p>
+<table>
+<thead>
+<tr><th>Error pattern</th><th>Detected by CRC-15?</th><th>Reason</th></tr>
+</thead>
+<tbody>
+<tr><td>Any single bit flip</td><td>Always</td><td>A single-term error polynomial is never a multiple of G.</td></tr>
+<tr><td>Any odd number of bit flips</td><td>Always</td><td>G(x) is divisible by (x + 1), so every multiple of G has an even number of terms.</td></tr>
+<tr><td>A burst of up to 15 consecutive bits</td><td>Always</td><td>The burst length is not greater than the degree of G.</td></tr>
+<tr><td>An even number of scattered flips</td><td>Depends on positions and length</td><td>Check the HD tables in the Koopman CRC work listed under references.</td></tr>
+<tr><td>Random corruption of a long frame</td><td>About 1 in 32768 is missed</td><td>For random errors, an undetected pattern occurs with probability about 2^-15, which is about 3.1 x 10^-5.</td></tr>
+</tbody>
+</table>
+<p>Published HD analyses of this polynomial (Koopman and Chakravarty, and the Koopman CRC tables) give the HD profile by message length. Read the entry for the CAN polynomial there when a design depends on a specific HD value. This page does not quote one number for the full 8-byte frame.</p>
+</section>
+
+<section>
+<h2 id='crc-algorithm'>Computing the CRC</h2>
+<h3 id='polynomial-division'>Polynomial division</h3>
+<p>To compute a CRC of width r for an n-bit message M, append r zero bits to M, then divide by the generator. The remainder (r bits) is the CRC. The transmitted frame is M followed by the remainder. A receiver divides the whole received string by the generator; a zero remainder means no detected error.</p>
+
+<h3 id='shift-register'>The CRC-15 shift-register algorithm</h3>
+<p>Hardware and software implement the division as a shift register. For each input bit:</p>
+<ol>
+<li>crcnxt = input bit XOR bit 14 of crc.</li>
+<li>crc = (crc shifted left by 1), masked to 15 bits.</li>
+<li>If crcnxt is 1, crc = crc XOR 0x4599.</li>
+</ol>
+<p>After all data bits, crc holds the 15-bit CRC sequence. The 0x4599 mask in step 3 is the generator without its x^15 term, so each set bit of 0x4599 is a feedback tap.</p>
+<pre class='diagram'><code>input bit ----(XOR)---- crcnxt
+              ^         |
+              |         +--&gt; feedback to bits 0, 3, 4, 7, 8, 10, 14
+              |
+ crc bit 14 --+
+
+ crc: [14][13][12][11][10][09][08][07][06][05][04][03][02][01][00]
+       ^shift left, bit 14 leaves the register and feeds the XOR
+</code></pre>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='toy-crc-example'>Example A: toy CRC on paper (generator x^3 + x + 1)</h3>
+<p>Generator x^3 + x + 1 has the bit pattern 1011 (4 bits, so the CRC has 3 bits). Message M = 1101.</p>
+<p>Step 1. Append three zeros: 1101 000.</p>
+<p>Step 2. Long division. Each row XORs the generator into the leading four bits when the leading bit is 1. Quotient bits are shown on the right.</p>
+<pre><code>1101000   dividend (message 1101 plus three zeros)
+
+1101 XOR 1011 = 0110 -&gt; remainder 110, bring down 0 -&gt; 1100   quotient 1
+1100 XOR 1011 = 0111 -&gt; remainder 111, bring down 0 -&gt; 1110   quotient 1
+1110 XOR 1011 = 0101 -&gt; remainder 101, bring down 0 -&gt; 1010   quotient 1
+1010 XOR 1011 = 0001 -&gt; remainder 001                        quotient 1
+
+Quotient 1111. Remainder (CRC) = 001.</code></pre>
+<p>Step 3. Verify the result with polynomials. The message 1101 is M(x) = x^3 + x^2 + 1. Shifting it left by three places gives x^6 + x^5 + x^3. Check the quotient: (x^3 + x^2 + x + 1)(x^3 + x + 1) = x^6 + x^5 + x^3 + 1. Adding the remainder 1 gives x^6 + x^5 + x^3, which matches the dividend. The remainder is confirmed as 001.</p>
+<p>Step 4. Transmitted frame: 1101 followed by 001, that is 1101001. A receiver divides 1101001 by 1011. The last step of the division leaves a remainder of 000, so the frame is accepted.</p>
+<p>Step 5. Error case. Flip bit 2 so the received string is 1001001. The division leaves remainder 111, which is not zero, so the error is detected.</p>
+</div>
+
+<div class='example'>
+<h3 id='crc15-register-example'>Example B: CRC-15 shift-register steps</h3>
+<p>Message bits (unstuffed, MSB first): 1 0 1 1 0 0 1 0. Initial register 0x0000. Generator tap mask 0x4599, binary 100010110011001.</p>
+<p>Rules for each step: crcnxt = bit XOR bit 14 of the old register. Shift left, mask to 15 bits. If crcnxt is 1, XOR with 0x4599. Each register value below was recomputed in both hex and decimal to check it.</p>
+<table>
+<thead>
+<tr><th>Step</th><th>Input bit</th><th>Old crc (15-bit binary)</th><th>Bit 14 of old crc</th><th>crcnxt</th><th>Shifted (hex)</th><th>New crc (15-bit binary)</th><th>New crc (hex)</th></tr>
+</thead>
+<tbody>
+<tr><td>0</td><td>-</td><td>000000000000000</td><td>-</td><td>-</td><td>-</td><td>000000000000000</td><td>0000</td></tr>
+<tr><td>1</td><td>1</td><td>000000000000000</td><td>0</td><td>1</td><td>0000</td><td>100010110011001</td><td>4599</td></tr>
+<tr><td>2</td><td>0</td><td>100010110011001</td><td>1</td><td>1</td><td>0B32</td><td>100111010101011</td><td>4EAB</td></tr>
+<tr><td>3</td><td>1</td><td>100111010101011</td><td>1</td><td>0</td><td>1D56</td><td>001110101010110</td><td>1D56</td></tr>
+<tr><td>4</td><td>1</td><td>001110101010110</td><td>0</td><td>1</td><td>3AAC</td><td>111111100110101</td><td>7F35</td></tr>
+<tr><td>5</td><td>0</td><td>111111100110101</td><td>1</td><td>1</td><td>7E6A</td><td>011101111110011</td><td>3BF3</td></tr>
+<tr><td>6</td><td>0</td><td>011101111110011</td><td>0</td><td>0</td><td>77E6</td><td>111011111100110</td><td>77E6</td></tr>
+<tr><td>7</td><td>1</td><td>111011111100110</td><td>1</td><td>0</td><td>6FCC</td><td>110111111001100</td><td>6FCC</td></tr>
+<tr><td>8</td><td>0</td><td>110111111001100</td><td>1</td><td>1</td><td>5F98</td><td>001101000000001</td><td>1A01</td></tr>
+</tbody>
+</table>
+<p>Checks on the first four steps, with the arithmetic:</p>
+<ul>
+<li>Step 1: crcnxt = 1 XOR 0 = 1. Shift of 0 is 0. 0 XOR 0x4599 = 0x4599 (17817 decimal).</li>
+<li>Step 2: crcnxt = 0 XOR 1 = 1 (17817 is at least 16384). Shift: 0x4599 x 2 = 0x8B32, masked to 0x0B32 (2866). 0x0B32 XOR 0x4599 = 0x4EAB (20139).</li>
+<li>Step 3: crcnxt = 1 XOR 1 = 0, so no XOR. Shift: 0x4EAB x 2 = 0x9D56, masked to 0x1D56 (7510).</li>
+<li>Step 4: crcnxt = 1 XOR 0 = 1. Shift: 0x1D56 x 2 = 0x3AAC (15020). 0x3AAC XOR 0x4599 = 0x7F35 (32565).</li>
+</ul>
+<p>Final CRC after all eight bits: 0x1A01, which is 001101000000001 in binary. A transmitter sends these 15 bits MSB first after the last data bit.</p>
+<p>The reference code in the next section returns 0x1A01 for this 8-bit message.</p>
+</div>
+</section>
+
+<section>
+<h2 id='reference-code'>Reference implementation</h2>
+<p>Target platform: portable C99 on a host computer, for test vectors and offline checks. On a real node, the CAN controller computes and checks the CRC in hardware, so firmware does not normally run this code.</p>
+<pre><code>#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+
+/* CRC-15-CAN. bits[i] holds one unstuffed bit (0 or 1), in transmission
+   order, from SOF through the last data bit. Returns the 15-bit CRC. */
+uint16_t can_crc15(const uint8_t *bits, size_t n)
+{
+    uint16_t crc = 0u;                      /* initial value 0 */
+
+    for (size_t i = 0; i &lt; n; i++) {
+        uint16_t crcnxt = (uint16_t)((bits[i] &amp; 1u) ^ ((crc &gt;&gt; 14) &amp; 1u));
+        crc = (uint16_t)((crc &lt;&lt; 1) &amp; 0x7FFFu);
+        if (crcnxt) {
+            crc ^= 0x4599u;
+        }
+    }
+    return crc;
+}
+</code></pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Computing the CRC over stuffed bits. The CRC uses destuffed bits only. Stuff bits are removed before the register runs, and the CRC delimiter is not part of the CRC.</li>
+<li>Treating arbitration loss as a bit error. A recessive bit sent and a dominant bit read during arbitration is the normal way a node loses arbitration.</li>
+<li>Expecting the CRC to catch every error. CRC-15 misses about 1 in 32768 random corruptions. Stuff, form and ACK checks add coverage, but no single check is complete.</li>
+<li>Mixing bit orders. The CAN CRC is MSB first, with no reflection. A reflected (LSB-first) register or polynomial produces different remainders from the ones in this page.</li>
+<li>Assuming a lone node has a wiring fault. A single node on a bus always reports ACK errors, because no receiver exists to acknowledge its frames.</li>
+<li>Assuming Hamming distance is one number. HD depends on the message length. Quote it only with its length.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which error types can only the transmitter detect?</summary>
+<p>Bit errors and ACK errors. A bit error needs the transmitter to know what it sent. An ACK error is defined by the absence of a dominant ACK slot, which only the transmitter checks. Stuff, CRC and form errors are detected by receivers as well.</p>
+</details>
+<details>
+<summary>A frame has the CRC delimiter driven dominant. Which error is raised, and by whom?</summary>
+<p>A form error. The CRC delimiter must be recessive. Every node that monitors this fixed-form field can detect the violation, and each one raises an error.</p>
+</details>
+<details>
+<summary>Why does the generator 0x4599 detect every odd number of flipped bits?</summary>
+<p>The polynomial has an even number of terms, so G(1) = 0 and (x + 1) divides G(x). Every multiple of G therefore has an even number of terms. An error pattern with an odd number of flips has an odd number of terms, so it cannot be a multiple of G and the remainder is not zero.</p>
+</details>
+<details>
+<summary>Divide the message 1011 by the generator 1011 after appending three zeros. What is the CRC?</summary>
+<p>The dividend is 1011000. The first step gives 1011 XOR 1011 = 0000, so the remainder is 000. Each later bit brings down a zero into a zero remainder, so the final remainder is 000. The CRC is 000. This happens because 1011 is the generator itself, so the message is a multiple of the generator.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the error types, error counter rules and frame checks.</li>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, 1991. Original frame and error definitions.</li>
+<li>P. Koopman and T. Chakravarty, Cyclic Redundancy Code (CRC) Polynomial Selection for Embedded Networks, DSN 2004. Hamming distance analysis of CRC polynomials.</li>
+<li>P. Koopman, Best CRC Polynomials, online CRC tables. HD profiles for the CAN 15-bit polynomial.</li>
+</ul>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

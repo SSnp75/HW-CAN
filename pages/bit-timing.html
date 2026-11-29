@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>11. Bit timing and synchronization | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>11. Bit timing and synchronization</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Divide a nominal bit time into Sync_Seg, Prop_Seg, Phase_Seg1 and Phase_Seg2, measured in time quanta (tq).</li>
+<li>Compute the tq length, bit rate and sample point from the clock, BRP and segment lengths.</li>
+<li>Explain hard synchronization at the start of a frame and resynchronization on later edges.</li>
+<li>Choose a synchronization jump width (SJW) that satisfies the segment constraints.</li>
+<li>Estimate the oscillator tolerance, and state the limits of that estimate.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='nominal-bit-time'>Nominal bit time and time quanta</h2>
+<p>Every node on a CAN bus must agree on the bit rate, but each node has its own clock, and clocks drift. CAN solves this by dividing each bit into small intervals called time quanta (tq). A node counts tq from its own clock, so the bit time is set by the configured segment lengths, not by an absolute time.</p>
+<p>The time quantum is set by the baud rate prescaler (BRP) and the CAN clock. The relation is shown below. The exact register names and clock source are controller specific.</p>
+<pre class='formula'><code>tq             = BRP / f_CAN_clock
+total tq       = 1 + Prop_Seg + Phase_Seg1 + Phase_Seg2
+bit rate       = f_CAN_clock / (BRP x total tq)
+sample point   = (1 + Prop_Seg + Phase_Seg1) / total tq   (as a percentage)</code></pre>
+<p>Sync_Seg is always 1 tq. The other three segments are programmable. Each segment must be at least 1 tq, and the upper limits depend on the controller. The controller reference manual gives those limits.</p>
+<p>Many controllers store each length in a register field with the value minus one. For example, an STM32 bxCAN controller stores BRP, BS1, BS2 and SJW this way (check the reference manual for the exact field names).</p>
+</section>
+
+<section>
+<h2 id='segments'>The four segments</h2>
+<h3 id='sync-seg'>Sync_Seg</h3>
+<p>Sync_Seg is the first tq of every bit. An edge that arrives inside this segment is considered to be in phase. Nodes expect the bus edge at the start of this segment, because the transmitter starts its bit there.</p>
+<h3 id='prop-seg'>Prop_Seg</h3>
+<p>Prop_Seg compensates for the propagation delay of the signal. A signal takes time to travel along the bus and through each transceiver. A receiver that samples too early sees the old bit. Prop_Seg gives the signal time to arrive, and it must cover the round trip delay between the two most distant nodes, including transceiver delays. The bus length and bit rate limits in the physical layer page follow from this requirement.</p>
+<h3 id='phase-seg1'>Phase_Seg1</h3>
+<p>Phase_Seg1 comes before the sample point. It can be lengthened by resynchronization, so a node that sees a late edge moves its sample point later.</p>
+<h3 id='phase-seg2'>Phase_Seg2</h3>
+<p>Phase_Seg2 comes after the sample point. It can be shortened by resynchronization, so a node that sees an early edge moves its next sample point earlier. It also fixes the end of the bit, so the next Sync_Seg starts at the correct time.</p>
+</section>
+
+<section>
+<h2 id='sample-point'>Sample point</h2>
+<p>The sample point is the instant at which a node reads the bus level. It sits at the end of Phase_Seg1. Typical values are 75 to 87.5 percent of the bit time. A later sample point (near 87.5 percent) leaves more of the bit for the signal to propagate before it is read. An earlier sample point (near 75 percent) leaves more room after the sample for phase correction. The value is a trade-off. Pick it from the controller and tool documentation, and record the value in the network design.</p>
+<p>Nodes on the same bus must use compatible bit timing. Mismatched sample points cause errors even when the bit rate matches.</p>
+</section>
+
+<section>
+<h2 id='synchronization'>Hard synchronization and resynchronization</h2>
+<h3 id='hard-sync'>Hard synchronization</h3>
+<p>When a node is idle and sees a falling edge from recessive to dominant, it is the start of a frame (SOF). The node restarts its bit timing at that edge. This is hard synchronization. Every node that receives the SOF aligns its bit timing to the transmitter's edge.</p>
+<h3 id='resync'>Resynchronization</h3>
+<p>Within a frame, a node expects an edge at the start of Sync_Seg. Any recessive-to-dominant or dominant-to-recessive edge is compared with that expectation. The difference between the actual edge and the expected point is the phase error, e, in tq:</p>
+<ul>
+<li>If the edge is inside Sync_Seg, e is zero and no correction is made.</li>
+<li>If the edge is late (e is positive), the node lengthens Phase_Seg1 by min(e, SJW).</li>
+<li>If the edge is early (e is negative), the node shortens Phase_Seg2 by min(|e|, SJW).</li>
+</ul>
+<p>Clocks drift, so the phase error grows slowly from bit to bit. Resynchronization removes the error at each edge. Bit stuffing makes this work. Within the stuffed region a run of equal bits is never longer than five, so an edge arrives at least every five bit times. Without stuffing, a long run of equal bits would give no edge, and the node could drift out of phase unnoticed.</p>
+
+<h2 id='sjw'>Synchronization jump width (SJW)</h2>
+<p>SJW is the largest correction a single edge can make, in tq. It must satisfy:</p>
+<pre class='formula'><code>SJW &lt;= min(Phase_Seg1, Phase_Seg2)</code></pre>
+<p>A larger SJW tolerates more clock difference between nodes, because each edge can remove more phase error. A larger SJW also moves the sample point and bit edges further in one step. Most controllers allow SJW values from 1 to 4 tq, but the exact range depends on the controller, so check its reference manual.</p>
+
+<h2 id='oscillator-tolerance'>Oscillator tolerance</h2>
+<p>A commonly quoted approximation gives the largest clock deviation a node can tolerate before its sample point drifts out of its window:</p>
+<pre class='formula'><code>df_max ~= min(Phase_Seg1, Phase_Seg2) / (2 x (13 x total tq - Phase_Seg2))</code></pre>
+<p>This value is a planning estimate, not a guarantee. The real limit depends on the oscillator, the controller and the transceiver, and on the test conditions of the standard. Use the estimate to compare candidate settings. For a design sign-off, use the tolerance test method in ISO 11898-1 and the controller datasheet.</p>
+
+<h2 id='bit-timing-diagram'>Bit-timing diagram</h2>
+<p>The diagram below shows one bit of 16 tq at 500 kbit/s, with Sync_Seg 1 tq, Prop_Seg 5 tq, Phase_Seg1 8 tq and Phase_Seg2 2 tq. The red line marks the sample point after tq 14.</p>
+<svg viewBox='0 0 380 150' width='100%' role='img' aria-label='One CAN bit of 16 time quanta split into Sync, Prop, Phase 1 and Phase 2 segments, with the sample point after time quantum 14'>
+<text x='296' y='18' text-anchor='end' font-size='11'>Sample point after tq 14 (87.5 %)</text>
+<rect x='20' y='40' width='20' height='30' fill='#d6eaf8' stroke='#333'/>
+<rect x='40' y='40' width='100' height='30' fill='#d5f5e3' stroke='#333'/>
+<rect x='140' y='40' width='160' height='30' fill='#fdebd0' stroke='#333'/>
+<rect x='300' y='40' width='40' height='30' fill='#f5b7b1' stroke='#333'/>
+<line x1='300' y1='26' x2='300' y2='78' stroke='#c0392b' stroke-width='2'/>
+<text x='30' y='88' text-anchor='middle' font-size='10'>Sync</text>
+<text x='90' y='88' text-anchor='middle' font-size='10'>Prop_Seg (5 tq)</text>
+<text x='220' y='88' text-anchor='middle' font-size='10'>Phase_Seg1 (8 tq)</text>
+<text x='320' y='88' text-anchor='middle' font-size='9'>Phase_Seg2</text>
+<text x='320' y='100' text-anchor='middle' font-size='9'>(2 tq)</text>
+<line x1='20' y1='70' x2='20' y2='76' stroke='#333'/>
+<line x1='40' y1='70' x2='40' y2='76' stroke='#333'/>
+<line x1='60' y1='70' x2='60' y2='76' stroke='#333'/>
+<line x1='80' y1='70' x2='80' y2='76' stroke='#333'/>
+<line x1='100' y1='70' x2='100' y2='76' stroke='#333'/>
+<line x1='120' y1='70' x2='120' y2='76' stroke='#333'/>
+<line x1='140' y1='70' x2='140' y2='76' stroke='#333'/>
+<line x1='160' y1='70' x2='160' y2='76' stroke='#333'/>
+<line x1='180' y1='70' x2='180' y2='76' stroke='#333'/>
+<line x1='200' y1='70' x2='200' y2='76' stroke='#333'/>
+<line x1='220' y1='70' x2='220' y2='76' stroke='#333'/>
+<line x1='240' y1='70' x2='240' y2='76' stroke='#333'/>
+<line x1='260' y1='70' x2='260' y2='76' stroke='#333'/>
+<line x1='280' y1='70' x2='280' y2='76' stroke='#333'/>
+<line x1='300' y1='70' x2='300' y2='76' stroke='#333'/>
+<line x1='320' y1='70' x2='320' y2='76' stroke='#333'/>
+<line x1='340' y1='70' x2='340' y2='76' stroke='#333'/>
+<text x='20' y='116' text-anchor='middle' font-size='9'>0</text>
+<text x='40' y='116' text-anchor='middle' font-size='9'>1</text>
+<text x='60' y='116' text-anchor='middle' font-size='9'>2</text>
+<text x='80' y='116' text-anchor='middle' font-size='9'>3</text>
+<text x='100' y='116' text-anchor='middle' font-size='9'>4</text>
+<text x='120' y='116' text-anchor='middle' font-size='9'>5</text>
+<text x='140' y='116' text-anchor='middle' font-size='9'>6</text>
+<text x='160' y='116' text-anchor='middle' font-size='9'>7</text>
+<text x='180' y='116' text-anchor='middle' font-size='9'>8</text>
+<text x='200' y='116' text-anchor='middle' font-size='9'>9</text>
+<text x='220' y='116' text-anchor='middle' font-size='9'>10</text>
+<text x='240' y='116' text-anchor='middle' font-size='9'>11</text>
+<text x='260' y='116' text-anchor='middle' font-size='9'>12</text>
+<text x='280' y='116' text-anchor='middle' font-size='9'>13</text>
+<text x='300' y='116' text-anchor='middle' font-size='9'>14</text>
+<text x='320' y='116' text-anchor='middle' font-size='9'>15</text>
+<text x='340' y='116' text-anchor='middle' font-size='9'>16</text>
+<text x='358' y='116' text-anchor='start' font-size='9'>tq</text>
+<text x='190' y='138' text-anchor='middle' font-size='10'>1 bit = 16 tq. With an 8 MHz clock and BRP 1, tq = 125 ns, so the bit time is 2 us.</text>
+</svg>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='bit-rate-calculation'>Example A: 500 kbit/s with 16 tq and an 87.5 percent sample point</h3>
+<p>Given: f_CAN_clock = 8 MHz, BRP = 1, Prop_Seg = 5, Phase_Seg1 = 8, Phase_Seg2 = 2, SJW = 2.</p>
+<p>Step 1. Total tq per bit.</p>
+<pre><code>total tq = 1 + Prop_Seg + Phase_Seg1 + Phase_Seg2
+         = 1 + 5 + 8 + 2
+         = 16 tq</code></pre>
+<p>Step 2. Length of one tq.</p>
+<pre><code>tq = BRP / f_CAN_clock
+   = 1 / 8 000 000 Hz
+   = 125 ns</code></pre>
+<p>Step 3. Bit time and bit rate.</p>
+<pre><code>bit time = 16 tq x 125 ns = 2.000 us
+bit rate = f_CAN_clock / (BRP x total tq)
+         = 8 000 000 / (1 x 16)
+         = 500 000 bit/s = 500 kbit/s</code></pre>
+<p>Step 4. Sample point.</p>
+<pre><code>sample point = (1 + Prop_Seg + Phase_Seg1) / total tq
+             = (1 + 5 + 8) / 16
+             = 14 / 16
+             = 87.5 %</code></pre>
+<p>Step 5. SJW check.</p>
+<pre><code>SJW &lt;= min(Phase_Seg1, Phase_Seg2) = min(8, 2) = 2
+SJW = 2 satisfies the constraint.</code></pre>
+<p>Step 6. Oscillator tolerance estimate.</p>
+<pre><code>df_max ~= min(8, 2) / (2 x (13 x 16 - 2))
+        = 2 / (2 x 206)
+        = 2 / 412
+        = 0.0049, about 0.5 percent</code></pre>
+<p>This is the commonly quoted approximation. Treat 0.5 percent as a planning figure for this setting, not a verified limit.</p>
+</div>
+
+<div class='example'>
+<h3 id='resync-example'>Example B: resynchronization with SJW limit</h3>
+<p>Given: the same timing as Example A, except SJW = 1. A node sees a recessive-to-dominant edge that arrives 2 tq after the expected point. The phase error is e = +2 tq.</p>
+<pre><code>correction      = min(e, SJW) = min(2, 1) = 1 tq
+Phase_Seg1 new  = 8 + 1 = 9 tq
+sample point    = after 1 + 5 + 9 = 15 tq
+bit length here = 1 + 5 + 9 + 2 = 17 tq</code></pre>
+<p>Step by step. The node lengthens Phase_Seg1 by 1 tq, because SJW limits the correction to 1 tq. The sample point moves from tq 14 to tq 15. The remaining 1 tq of phase error is not corrected at this edge. A later edge in the frame must correct it, or the sample point stays off target.</p>
+<p>If SJW were 2 instead, the node would correct the full 2 tq and move the sample point to tq 16, the nominal end of the bit. Only Phase_Seg2 would then remain after the sample. The SJW rule keeps the correction inside both segments, because a late edge uses Phase_Seg1 and an early edge uses Phase_Seg2.</p>
+</div>
+</section>
+
+<section>
+<h2 id='tools'>Interactive calculator</h2>
+<p>To try different clock, BRP and segment values and see the bit rate, sample point and SJW check update, open the <a href='tools-bit-timing.html'>interactive bit-timing calculator</a>. Use the worked examples above to check its results.</p>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Confusing the register value with the segment length. Many controllers store each length minus one, so a register field of 7 may mean 8 tq.</li>
+<li>Forgetting that Sync_Seg is always 1 tq when computing the total tq per bit.</li>
+<li>Setting SJW larger than min(Phase_Seg1, Phase_Seg2). That breaks the constraint in the standard, so the timing is no longer guaranteed to be valid.</li>
+<li>Mixing sample points across nodes. Two nodes with the same bit rate but different sample points can produce errors on a long or noisy bus.</li>
+<li>Treating the oscillator tolerance formula as a guarantee. It is a planning approximation. Clock accuracy, temperature and the test method all change the real result.</li>
+<li>Choosing the bit rate before checking the bus length. Prop_Seg must cover the round trip delay, so a long bus at a high bit rate may not fit the segment limits.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>A node has an 8 MHz CAN clock and BRP = 1. It needs 1 Mbit/s. How many tq per bit does it use?</summary>
+<p>8 tq. Bit rate = f_CAN_clock / (BRP x total tq), so total tq = 8 000 000 / (1 x 1 000 000) = 8. The tq length is 125 ns, and 8 tq x 125 ns = 1 us.</p>
+</details>
+<details>
+<summary>Prop_Seg = 4, Phase_Seg1 = 4, Phase_Seg2 = 3. What is the sample point?</summary>
+<p>75 percent. Total tq = 1 + 4 + 4 + 3 = 12. Sample point = (1 + 4 + 4) / 12 = 9 / 12 = 75 percent.</p>
+</details>
+<details>
+<summary>The phase error at an edge is 1 tq late and SJW is 4. How much does Phase_Seg1 lengthen?</summary>
+<p>By 1 tq. The correction is min(e, SJW) = min(1, 4) = 1. SJW is a maximum, not a fixed amount.</p>
+</details>
+<details>
+<summary>Why does bit stuffing help resynchronization?</summary>
+<p>Stuffing limits runs of equal bits to five. This means an edge arrives at least every five bit times in the stuffed region, which gives the receivers regular points at which to correct their clocks.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the bit timing logic, segments, hard synchronization, resynchronization and SJW.</li>
+<li>ISO 11898-2:2016, Road vehicles, Controller area network (CAN), Part 2: High-speed medium access unit. Physical layer that sets the propagation delay used in Prop_Seg.</li>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, 1991. Original description of bit timing and synchronization.</li>
+<li>Your microcontroller or CAN controller reference manual. Gives the register fields, clock source, BRP and segment limits for the specific device.</li>
+</ul>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>
