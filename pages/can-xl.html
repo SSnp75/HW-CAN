@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>16. CAN XL | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>16. CAN XL</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Describe the purpose of CAN XL and the gap it fills between CAN FD and higher-bandwidth networks.</li>
+<li>Explain, at a conceptual level, how CAN XL payloads and data rates extend the frame compared with CAN FD.</li>
+<li>Explain how CAN XL, CAN FD and classic CAN can share one physical network.</li>
+<li>Estimate transmission time for a payload from its size and a data rate, and state which inputs to confirm in the specification.</li>
+<li>Identify the standard documents to check for current CAN XL values.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Overview</h2>
+<p>CAN XL is the newest extension of the CAN family. It follows CAN 2.0 and CAN FD, and it targets applications that need larger payloads and higher data rates on the same kind of bus. The CiA 610 series, published by CiA (CAN in Automation), describes CAN XL. Check the current parts of that series before design work, because the numbers in this page are hedged and some may have changed.</p>
+<p>Two design goals drive CAN XL. The first is a larger payload than CAN FD's 64 bytes, so that some tunnelled or encapsulated traffic fits in one frame. The second is a faster data phase. Both goals keep the familiar CAN model: a shared bus, arbitration by identifier, and error handling with error frames and retransmission.</p>
+</section>
+
+<section>
+<h2 id='payload'>Payload size</h2>
+<p>CAN XL allows payloads far larger than classic CAN (8 bytes) and CAN FD (64 bytes). The commonly cited maximum is 2048 bytes. Confirm the exact limit and any size steps in CiA 610, because the allowed sizes may not be every integer value. Large frames hold the bus for longer, so the design must set a maximum frame length that fits the latency budget of the other messages.</p>
+
+<h3 id='payload-tradeoff'>Trade-off of large payloads</h3>
+<p>A long frame blocks the bus for its full duration. A higher-priority message that becomes ready during that time must wait. This is the same arbitration behaviour seen in classic CAN, but the waiting time grows with the frame length. Designers therefore keep large payloads for traffic that can tolerate delay, and they keep short high-priority control messages small.</p>
+</section>
+
+<section>
+<h2 id='bit-rates'>Higher bit rates</h2>
+<p>CAN XL raises the data-phase bit rate beyond the CAN FD range. The commonly cited figure for the data phase is about 10 Mbit/s. This is a hedged value. The real limit depends on the transceiver, the physical layer defined for CAN XL, the bus length and the stub length. As with CAN FD, the nominal rate used in arbitration is lower than the data rate, and every node must agree on both.</p>
+<p>The loop delay problem from CAN FD becomes more important at higher rates. A bit at 10 Mbit/s lasts 100 ns, so a transceiver with a loop delay of tens of nanoseconds uses a large share of the bit. Read the transceiver datasheet for the CAN XL part and do not reuse CAN FD figures.</p>
+
+<h3 id='frame-level'>What changes at the frame level</h3>
+<p>The CAN XL frame extends the CAN FD frame. The likely changes are listed below. Confirm every field name and width in CiA 610 before writing a parser, because this page only names the categories:</p>
+<ul>
+<li>A larger length field to describe payloads up to the new maximum.</li>
+<li>A longer CRC to protect the larger payload.</li>
+<li>Additional header fields that support virtual networks and content filtering, instead of a plain 11-bit or 29-bit identifier only. Check CiA 610 for the field names and sizes.</li>
+<li>A data phase that uses the higher data bit rate, like CAN FD's BRS mechanism.</li>
+</ul>
+<p>The arbitration rule stays the same: a dominant bit wins on the bus, and the lower value of the arbitration field wins. Design the arbitration part of the identifier with the same care used for classic CAN.</p>
+</section>
+
+<section>
+<h2 id='coexistence'>Coexistence with CAN and CAN FD</h2>
+<p>CAN XL is designed to share one physical network with classic CAN and CAN FD nodes. A typical plan keeps existing nodes on the bus while newer nodes send CAN XL frames. Mixed networks need care:</p>
+<ul>
+<li>Every node must agree on the nominal bit rate, because arbitration uses it.</li>
+<li>Classic CAN and CAN FD nodes must tolerate the frame formats they do not use, or the network must be segmented with a gateway.</li>
+<li>A gateway can split traffic between a CAN XL segment and a classic CAN segment, so that each segment sees only the frames it can handle.</li>
+</ul>
+<p>The coexistence rules and tolerance requirements are defined in CiA 610 and the current ISO 11898-1 edition. Confirm them against the actual edition before relying on a specific behaviour.</p>
+
+<h3 id='future-role'>Role in the future of the bus</h3>
+<p>CAN XL is intended to carry more data in vehicles and machines without moving to a different network. Some designers will use CAN XL for backbone or high-volume segments, and keep classic CAN or CAN FD for control and safety traffic that already works. Ethernet and time-sensitive networks compete for the same high-bandwidth role, so the choice depends on cost, tooling, existing ECUs and the required latency. Treat CAN XL as one option among several, not as a replacement for every network.</p>
+</section>
+
+<section>
+<h2 id='diagram'>Diagram: CAN family on one bus</h2>
+<p>The diagram shows one physical bus with three frame types. Each frame keeps the arbitration phase at the nominal rate. Only the data phase changes.</p>
+<pre class='diagram'>
+ Physical bus (shared wires, one nominal bit rate for arbitration)
+ |----------------------------------------------------------------|
+   |                    |                       |
+   v                    v                       v
+ Classic CAN          CAN FD                  CAN XL
+ payload 0-8 bytes    payload 0-64 bytes      payload up to 2048 bytes (hedged)
+ one bit rate         nominal + data rate     nominal + higher data rate (hedged)
+ CRC-15               CRC-17 / CRC-21         longer CRC (see CiA 610)
+</pre>
+</section>
+
+<section>
+<h2 id='timing-example'>Worked example: transmission time</h2>
+<p>This example estimates the data-phase time of one large frame. It uses illustrative values, not a CiA 610 figure. Replace them with the values in the standard and the chosen transceiver before any design decision.</p>
+
+<div class='example'>
+<h3 id='example-transmission'>Example: 2048-byte payload at an illustrative data rate</h3>
+<p>Given: payload 2048 bytes, illustrative data-phase rate 10 Mbit/s, classic 8-byte frame at 500 kbit/s for comparison.</p>
+<ol>
+<li>Payload bits = 2048 bytes x 8 bits/byte = 16384 bits.</li>
+<li>Data-phase bit time = 1 / 10 Mbit/s = 100 ns.</li>
+<li>Payload time = 16384 x 100 ns = 1638400 ns = 1.6384 ms.</li>
+<li>Classic 8-byte frame, worst case: 135 bits (from the frame formats page). At 500 kbit/s, bit time = 2 us. Frame time = 135 x 2 us = 270 us.</li>
+<li>Ratio of payload time: 1.6384 ms / 270 us is about 6.1 times longer, for 256 times the classic payload size (2048 / 8 = 256).</li>
+</ol>
+<p>The result shows that larger frames take longer, and that the payload per microsecond rises when the data rate increases. The result ignores headers, CRC, stuffing and the arbitration time, so it sets only a lower bound on the time. Confirm the overhead from CiA 610 before sizing a latency budget.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Using CAN FD numbers for CAN XL. Payload limits, data rates and loop delay figures differ, so read CiA 610 and the transceiver datasheet.</li>
+<li>Putting a classic CAN or CAN FD node on a CAN XL segment without a gateway or tolerance check.</li>
+<li>Forgetting that a larger frame blocks the bus longer, so high-priority messages wait longer.</li>
+<li>Assuming the 2048-byte payload limit applies to every product. Controllers may support a smaller maximum.</li>
+<li>Relying on a single data-rate figure without checking the transceiver loop delay and stub length.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details><summary>Why does a larger payload raise the worst-case waiting time for a high-priority message?</summary>
+<p>A frame cannot be interrupted once it has started. A higher-priority message that becomes ready during a long frame waits until the bus is free. The waiting time grows with the length of the frame in progress.</p>
+</details>
+
+<details><summary>A 1024-byte payload is sent at an illustrative 10 Mbit/s data rate. What is the payload time?</summary>
+<p>1024 bytes x 8 = 8192 bits. Bit time = 100 ns. Time = 8192 x 100 ns = 819.2 us. This ignores overhead, so the real time is longer.</p>
+</details>
+
+<details><summary>Name two things that must match on every node in a mixed CAN, CAN FD and CAN XL network.</summary>
+<p>The nominal bit rate, because arbitration runs at that rate, and the frame format each node can handle, because a node that cannot decode a frame will flag errors or ignore it. Gateways can separate the segments when formats differ.</p>
+</details>
+
+<details><summary>Which sources should you check before using any CAN XL number in a design?</summary>
+<p>The current CiA 610 series, the current edition of ISO 11898-1, and the datasheets for the chosen controller and transceiver. The values in this page are illustrative and hedged.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>CiA 610 series, CAN XL specification parts (CiA, CAN in Automation). Check the current parts and their revision status.</li>
+<li>ISO 11898-1, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Check the current edition.</li>
+<li>Bosch, CAN with Flexible Data-Rate (CAN FD) Specification, Version 1.0, 2012, for the CAN FD baseline.</li>
+<li>Controller and transceiver datasheets for the chosen CAN XL parts.</li>
+<li>See also <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. Related pages: <a href='can-fd.html'>CAN FD</a>, <a href='frame-formats.html'>frame formats</a> and <a href='physical-layer.html'>physical layer</a>.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

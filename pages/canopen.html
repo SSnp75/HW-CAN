@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>17a. CANopen | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>17a. CANopen</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Describe the CANopen object dictionary, including index, subindex, data types and the profile areas.</li>
+<li>Explain how PDOs carry process data, how they are mapped, and what the transmission types mean.</li>
+<li>Build and read an SDO upload request, and explain expedited and segmented transfers and abort codes.</li>
+<li>Describe the NMT states and commands, and the roles of SYNC, EMCY, heartbeat and node guarding.</li>
+<li>Derive the COB-ID of a message from its function code and node ID using the predefined connection set.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Overview</h2>
+<p>CANopen is a higher-layer protocol built on classic CAN. It defines the application layer and the communication profile in CiA 301. Device behaviour is defined in device profiles, such as CiA 401 for I/O devices and CiA 402 for drives. CANopen fixes how a node publishes its data, how configuration is read and written, and how the network is started and monitored.</p>
+<p>Every CANopen node has an object dictionary. Other nodes read and write it. Process data moves through PDOs, configuration and parameter access runs through SDOs, and network management uses NMT, SYNC, EMCY and heartbeat messages.</p>
+</section>
+
+<section>
+<h2 id='object-dictionary'>Object dictionary</h2>
+<p>The object dictionary is a table of entries. Each entry has a 16-bit index and an 8-bit subindex. An entry may have one value (subindex 0 only) or a group of values (subindex 0 holds the count of entries, and subindex 1 and up hold the values).</p>
+
+<h3 id='index-subindex'>Index and subindex</h3>
+<p>Index and subindex together address one value. For example, object 0x1018 is the identity object. Its subindex 1 holds the vendor ID, subindex 2 the product code, subindex 3 the revision number and subindex 4 the serial number. Subindex 0 holds the number of entries, which is 4 in this case.</p>
+
+<h3 id='data-types'>Data types</h3>
+<p>Each entry has a data type. The type fixes the size and format of the value. Common types include BOOLEAN, INTEGER8, INTEGER16, INTEGER32, UNSIGNED8, UNSIGNED16, UNSIGNED32, REAL32 and VISIBLE_STRING. The numeric type codes are listed in CiA 301. Check them there when writing a tool that decodes the dictionary.</p>
+
+<h3 id='profile-areas'>Profile areas</h3>
+<p>The index range shows who defined the entry:</p>
+<ul>
+<li><strong>Communication profile area</strong>: entries defined by CiA 301 for all CANopen devices. The range is commonly given as 0x1000 to 0x1FFF. Examples are device type at 0x1000, identity at 0x1018, PDO parameters at 0x1400 and up, and PDO mappings at 0x1600 and up.</li>
+<li><strong>Manufacturer-specific profile area</strong>: entries that the vendor defines. The range is commonly given as 0x2000 to 0x5FFF.</li>
+<li><strong>Standardized device profile area</strong>: entries defined by a device profile, such as CiA 401 or CiA 402. The range is commonly given as 0x6000 to 0x9FFF.</li>
+</ul>
+<p>Confirm these ranges in CiA 301 and the device profile before you hard-code them in a tool.</p>
+
+<div class='example'>
+<h3 id='example-device-type'>Example 1: decoding the device type object</h3>
+<p>Object 0x1000 (device type) holds a 32-bit value. Its low 16 bits give the device profile number, and its high 16 bits give additional information. A value of 0x00000191 is read as follows.</p>
+<ol>
+<li>Low 16 bits: 0x0191.</li>
+<li>Convert to decimal: 0x0191 = 1 x 256 + 9 x 16 + 1 = 256 + 144 + 1 = 401.</li>
+<li>Result: profile 401, the I/O device profile (CiA 401).</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='pdo'>Process data objects (PDO)</h2>
+<p>A PDO carries process data in one CAN frame, with up to 8 bytes. A PDO is sent without an SDO exchange. The producer sends a TPDO (transmit PDO). A consumer that has mapped the same COB-ID receives it as an RPDO (receive PDO).</p>
+
+<h3 id='pdo-mapping'>PDO mapping</h3>
+<p>The mapping states which dictionary entries appear in the PDO and in which order. The mapping lives in the mapping parameter objects (0x1600 and up for RPDOs, 0x1A00 and up for TPDOs). Each mapping entry is a 32-bit value. It holds the index in the upper 16 bits, the subindex in the next 8 bits, and the length in bits in the lowest 8 bits.</p>
+<p>The total mapped length must not exceed 64 bits (8 bytes). The producer and consumer must agree on the mapping, either by configuration or by a fixed default.</p>
+
+<div class='example'>
+<h3 id='example-mapping'>Example 2: mapping entry for a 16-bit statusword</h3>
+<p>Map object 0x6041 subindex 0 (a 16-bit value) into a TPDO. Find the mapping entry.</p>
+<ol>
+<li>Index = 0x6041, which sits in the upper 16 bits.</li>
+<li>Subindex = 0x00, placed in the next 8 bits.</li>
+<li>Length = 16 bits = 0x10, placed in the lowest 8 bits.</li>
+<li>Mapping entry = 0x6041 00 10 = 0x60410010.</li>
+</ol>
+<p>A second entry for a 32-bit position value (0x6064 subindex 0, length 32 = 0x20) gives 0x60640020. The two entries together use 16 + 32 = 48 bits, which is 6 bytes. This fits in an 8-byte PDO.</p>
+</div>
+
+<h3 id='transmission-types'>Transmission types</h3>
+<p>The transmission type sets when a TPDO is sent. The values below follow the usual CiA 301 scheme. Confirm the exact list in CiA 301.</p>
+<ul>
+<li><strong>0</strong>: acyclic, synchronous. Sent after each SYNC, but only when the content changed.</li>
+<li><strong>1 to 240</strong>: cyclic, synchronous. Sent after every n-th SYNC, where n is the value.</li>
+<li><strong>252 and 253</strong>: sent on remote request, synchronous (252) or asynchronous (253).</li>
+<li><strong>254 and 255</strong>: asynchronous and event-driven. The device or profile defines the event.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='sdo'>Service data objects (SDO)</h2>
+<p>An SDO is a client-server exchange. The client (usually the master) reads or writes one object. The server (the device) answers. Each SDO transfer uses a request from client to server and a response from server to client. SDOs are used for configuration and for any object that does not fit in a PDO.</p>
+
+<h3 id='expedited'>Expedited transfer</h3>
+<p>An expedited transfer carries up to 4 bytes of data in a single frame each way. It is used for short values such as a 16-bit or 32-bit parameter.</p>
+
+<h3 id='segmented'>Segmented transfer</h3>
+<p>A segmented transfer carries longer values in several frames. Each segment carries up to 7 bytes of data. A toggle bit in the command byte alternates on every segment, so that a lost or repeated frame is detected. The transfer uses an initiate step, then segments, then the end of the transfer.</p>
+
+<h3 id='abort-codes'>Abort codes</h3>
+<p>When the server refuses a request, it sends an abort frame. The abort code is a 32-bit value sent in bytes 4 to 7. Some commonly listed codes are:</p>
+<ul>
+<li>0x05030000: toggle bit not alternated.</li>
+<li>0x05040001: client or server command specifier not valid or unknown.</li>
+<li>0x06010002: attempt to write a read-only object.</li>
+<li>0x06020000: object does not exist in the dictionary.</li>
+<li>0x06070010: data type does not match, or length does not match.</li>
+<li>0x06090011: subindex does not exist.</li>
+</ul>
+<p>These codes are common values from the CiA 301 list. Confirm each code and its meaning in CiA 301 before using it in a test.</p>
+
+<div class='example'>
+<h3 id='example-sdo'>Example 3: SDO upload request frame</h3>
+<p>Target platform: Linux with SocketCAN and the can-utils package. The example reads object 0x1018 subindex 1 (vendor ID) from node 5.</p>
+
+<pre><code>Client request (COB-ID 0x605, DLC 8)
+Byte:   0      1      2      3      4      5      6      7
+Value:  0x40   0x18   0x10   0x01   0x00   0x00   0x00   0x00
+
+SocketCAN command to send the frame:
+cansend can0 605#4018100100000000</code></pre>
+
+<ol>
+<li>COB-ID: the SDO request is sent to 0x600 + n. Node n = 5, so 0x600 + 5 = 0x605.</li>
+<li>Byte 0 is the command byte. A value of 0x40 marks an upload (read) request, from the client to the server. This value is the usual CiA 301 code for an initiate upload request. Check it against CiA 301.</li>
+<li>Bytes 1 and 2 hold the index in little-endian order. The index 0x1018 is written low byte first: 0x18, then high byte 0x10.</li>
+<li>Byte 3 holds the subindex, 0x01.</li>
+<li>Bytes 4 to 7 are not used in an upload request and are set to 0x00.</li>
+</ol>
+<p>The server replies on COB-ID 0x580 + n = 0x585. The reply starts with a different command byte and carries the data in the following bytes. The exact reply layout depends on the size of the value. Confirm it in CiA 301.</p>
+</div>
+
+<pre class='diagram'>
+ Client (master)                              Server (node 5)
+   |-- 0x605 [40 18 10 01 00 00 00 00] --&gt;|   request: upload 0x1018:01
+   |&lt;-- 0x585 [command, data bytes ...] --|   response: value or abort
+</pre>
+</section>
+
+<section>
+<h2 id='nmt'>Network management (NMT)</h2>
+<p>NMT controls the state of each node. A node is always in one of these states:</p>
+<ul>
+<li><strong>Initialising</strong>: the node boots and then sends its boot-up message.</li>
+<li><strong>Pre-operational</strong>: SDO and NMT are active. PDOs are not sent.</li>
+<li><strong>Operational</strong>: SDO, PDO, SYNC and EMCY are active.</li>
+<li><strong>Stopped</strong>: only NMT messages (and usually heartbeat) are handled.</li>
+</ul>
+<p>NMT commands go to COB-ID 0x000. The first byte is the command and the second byte is the node ID. A node ID of 0 addresses all nodes. The commands commonly used are 0x01 (start), 0x02 (stop), 0x80 (enter pre-operational), 0x81 (reset node) and 0x82 (reset communication). Confirm the command list and state transitions in CiA 301.</p>
+
+<div class='example'>
+<h3 id='example-nmt'>Example 4: start node 5 with one frame</h3>
+<ol>
+<li>COB-ID = 0x000.</li>
+<li>Data bytes: command 0x01 (start), node ID 0x05. Frame: 0x000 [01 05].</li>
+<li>Broadcast start for all nodes uses node ID 0x00: 0x000 [01 00].</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='sync'>SYNC</h2>
+<p>The SYNC producer sends a SYNC message at a fixed period. It has COB-ID 0x080 and usually no data. Synchronous PDOs use SYNC to send data at the same time on all nodes. The PDO transmission type decides which SYNC cycles send a PDO.</p>
+</section>
+
+<section>
+<h2 id='emcy'>Emergency messages (EMCY)</h2>
+<p>An EMCY message reports a device error. It has COB-ID 0x080 + n and 8 bytes. The layout is:</p>
+<ul>
+<li>Bytes 0 and 1: emergency error code (little-endian).</li>
+<li>Byte 2: error register, a copy of object 0x1001.</li>
+<li>Bytes 3 to 7: manufacturer-specific data.</li>
+</ul>
+<p>EMCY messages are sent on the occurrence and on the recovery of an error. The error code list is in CiA 301. Use the code table there, because the values depend on the profile.</p>
+</section>
+
+<section>
+<h2 id='heartbeat'>Heartbeat and node guarding</h2>
+<p>Heartbeat is the usual way to monitor a node. The node sends a message to COB-ID 0x700 + n at a set interval. The data byte is the NMT state: 0 for boot-up, 4 for stopped, 5 for operational and 127 for pre-operational. A consumer that does not receive the heartbeat in time detects a fault.</p>
+<p>Node guarding is the older method. The master sends a remote frame to COB-ID 0x700 + n, and the node answers with its state. A toggle bit in the answer detects a missed reply. Heartbeat is simpler and is the usual choice for new designs. Check CiA 301 for both methods and for the timing parameters.</p>
+
+<div class='example'>
+<h3 id='example-heartbeat'>Example 5: heartbeat from node 5</h3>
+<ol>
+<li>COB-ID = 0x700 + 5 = 0x705.</li>
+<li>Node 5 is operational, so the state byte is 5 (0x05).</li>
+<li>Frame: 0x705 [05]. A consumer that expects a heartbeat from node 5 every 1000 ms, and does not see one for longer than its timeout, reports a fault.</li>
+</ol>
+</div>
+</section>
+
+<section>
+<h2 id='cob-id-table'>COB-ID table (predefined connection set)</h2>
+<p>The predefined connection set assigns COB-IDs from the function code and the node ID n, where n ranges from 1 to 127. The values below are the defaults and can be changed through the object dictionary.</p>
+<table>
+<thead><tr><th>Message</th><th>COB-ID</th></tr></thead>
+<tbody>
+<tr><td>NMT</td><td>0x000</td></tr>
+<tr><td>SYNC</td><td>0x080</td></tr>
+<tr><td>EMCY</td><td>0x080 + n</td></tr>
+<tr><td>TIME</td><td>0x100</td></tr>
+<tr><td>TPDO1</td><td>0x180 + n</td></tr>
+<tr><td>RPDO1</td><td>0x200 + n</td></tr>
+<tr><td>TPDO2</td><td>0x280 + n</td></tr>
+<tr><td>RPDO2</td><td>0x300 + n</td></tr>
+<tr><td>TPDO3</td><td>0x380 + n</td></tr>
+<tr><td>RPDO3</td><td>0x400 + n</td></tr>
+<tr><td>TPDO4</td><td>0x480 + n</td></tr>
+<tr><td>RPDO4</td><td>0x500 + n</td></tr>
+<tr><td>SDO response (server to client)</td><td>0x580 + n</td></tr>
+<tr><td>SDO request (client to server)</td><td>0x600 + n</td></tr>
+<tr><td>Heartbeat and node guarding</td><td>0x700 + n</td></tr>
+</tbody>
+</table>
+<p>Example: node 3 sends TPDO1 on COB-ID 0x180 + 3 = 0x183. Node 3 receives RPDO1 on 0x200 + 3 = 0x203.</p>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Writing the index in big-endian order in an SDO frame. The index is little-endian: 0x1018 is sent as 0x18 0x10.</li>
+<li>Mapping more than 8 bytes into one PDO, or mapping an object with a length that does not match its data type.</li>
+<li>Assuming PDOs are sent in Pre-operational. PDOs run only in Operational.</li>
+<li>Using the default COB-IDs on a bus that already has a node with that ID. Two nodes with the same COB-ID corrupt the message meaning.</li>
+<li>Relying on node guarding timing without checking the guard time and life time parameters in CiA 301.</li>
+<li>Reading EMCY codes from memory. Use the CiA 301 or profile table.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details><summary>Why is the index 0x1018 sent as 0x18 0x10 in an SDO frame?</summary>
+<p>CANopen sends multi-byte fields in little-endian order, which means the least significant byte comes first. The low byte of 0x1018 is 0x18, and it goes in byte 1. The high byte 0x10 goes in byte 2.</p>
+</details>
+
+<details><summary>A node with ID 12 sends a TPDO1 frame. What is its COB-ID?</summary>
+<p>0x180 + 12 = 0x180 + 0x0C = 0x18C.</p>
+</details>
+
+<details><summary>Which NMT state allows PDOs to run?</summary>
+<p>Operational. In Pre-operational, SDO and NMT run, but PDOs do not. Stopped handles only NMT and heartbeat messages.</p>
+</details>
+
+<details><summary>A mapping entry is 0x60400010. What object and how many bits does it map?</summary>
+<p>Index 0x6040 (upper 16 bits), subindex 0x00, and length 0x10 = 16 bits. The entry maps a 16-bit value from object 0x6040.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>CiA 301, CANopen application layer and communication profile (CiA, CAN in Automation). Source for the object dictionary, PDO, SDO, NMT, SYNC, EMCY, heartbeat and COB-ID rules.</li>
+<li>CiA 401, CANopen device profile for generic I/O modules.</li>
+<li>CiA 402, CANopen device profile for drives and motion control.</li>
+<li>ISO 11898-1, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling, for the classic CAN frame that carries CANopen messages.</li>
+<li>See also <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. Related pages: <a href='isotp-uds.html'>ISO-TP and UDS</a>, <a href='j1939.html'>SAE J1939</a> and <a href='frame-formats.html'>frame formats</a>.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

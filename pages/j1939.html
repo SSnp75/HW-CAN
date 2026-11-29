@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>17b. SAE J1939 | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>17b. SAE J1939</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Describe the J1939 network: 250 kbit/s CAN with 29-bit identifiers and the standards that define it.</li>
+<li>Decompose a 29-bit identifier into priority, PF, PS, source address and PGN, and extract a PGN by hand.</li>
+<li>Explain address claiming, the role of PGN 0xEE00, and how the NAME decides a conflict.</li>
+<li>Calculate packet counts and transfer sizes for the Transport Protocol (TP) and state the limits of the Extended Transport Protocol (ETP).</li>
+<li>Name the standards built on J1939, including ISO 11783 and NMEA 2000.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Overview</h2>
+<p>SAE J1939 is a higher-layer protocol for vehicle networks, mainly heavy trucks, buses and off-road machines. It runs on classic CAN at 250 kbit/s and uses 29-bit extended identifiers. The standard is split into parts. J1939-21 covers the data link layer, J1939-71 covers vehicle application messages, and J1939-81 covers network management and address claiming.</p>
+<p>J1939 is the base for ISO 11783 (ISOBUS, used on agricultural and forestry machines) and for NMEA 2000 (marine). Both reuse the identifier layout, the PGN scheme and the address claim, with their own application messages. Check the current revision of each part, because the message lists change over time.</p>
+</section>
+
+<section>
+<h2 id='identifier'>The 29-bit identifier</h2>
+<p>Every J1939 frame uses an extended identifier. The 29 bits are split into fields:</p>
+<ul>
+<li><strong>Priority</strong>: 3 bits. A lower value wins arbitration. Many J1939 messages use the default priority 6, but the standard sets priorities per message.</li>
+<li><strong>Reserved bit (R)</strong>: 1 bit, set to 0 in standard use.</li>
+<li><strong>Data page (DP)</strong>: 1 bit. It extends the PGN space by 65536 values.</li>
+<li><strong>PDU format (PF)</strong>: 8 bits. It selects the type of PDU.</li>
+<li><strong>PDU specific (PS)</strong>: 8 bits. Its meaning depends on PF.</li>
+<li><strong>Source address (SA)</strong>: 8 bits. The address of the sending node.</li>
+</ul>
+
+<h3 id='pdu1-pdu2'>PDU1 and PDU2</h3>
+<p>The value of PF decides how PS is used:</p>
+<ul>
+<li><strong>PF below 240 (PDU1, peer-to-peer)</strong>: PS holds the destination address. It is not part of the PGN, so the PGN has PS set to 0.</li>
+<li><strong>PF 240 or above (PDU2, broadcast)</strong>: PS is a group extension. It is part of the PGN, and the message is broadcast.</li>
+</ul>
+
+<h3 id='pgn'>Parameter group number (PGN)</h3>
+<p>The PGN names the message content. It is built from DP, PF and PS. For PDU1, PS is zero in the PGN. For PDU2, PS is included. The PGN formula is:</p>
+<p>PGN = DP x 65536 + PF x 256 + PS for PDU2, and PGN = DP x 65536 + PF x 256 for PDU1.</p>
+
+<pre class='diagram'>
+ 29-bit identifier (bit 28 is the MSB)
+
+ bit 28 27 26 | 25 | 24 | 23 ... 16 | 15 ... 8 | 7 ... 0
+   priority   |  R |  DP|    PF     |    PS    |   SA
+     3 bits       1    1      8          8         8
+</pre>
+
+<div class='example'>
+<h3 id='example-pgn'>Example 1: decode ID 0x18FEF100</h3>
+<p>Decompose the identifier 0x18FEF100 and find the PGN and source address.</p>
+<ol>
+<li>Write the top byte in binary: 0x18 = 0001 1000. The identifier bits 28 to 24 are 1 1 0 0 0.</li>
+<li>Priority = bits 28 to 26 = 110 = 6.</li>
+<li>R = bit 25 = 0.</li>
+<li>DP = bit 24 = 0.</li>
+<li>PF = bits 23 to 16 = 0xFE = 254 decimal (254 x 256 = 65024, so PF is at least 240).</li>
+<li>PS = bits 15 to 8 = 0xF1 = 241 decimal.</li>
+<li>SA = bits 7 to 0 = 0x00 = 0 (the engine address in this example).</li>
+<li>PF is 254, which is 240 or above, so the message is PDU2 and PS is a group extension. It belongs in the PGN.</li>
+<li>PGN = 0 x 65536 + 254 x 256 + 241 = 0 + 65024 + 241 = 65265.</li>
+<li>Check in hex: 0x00FEF1 = 0xFEF1 = 65265. The result is PGN 0xFEF1 (65265), from source address 0.</li>
+</ol>
+<p>The message is a broadcast from source 0 with priority 6. The identifier decoding is the same for any ID, and only the bit positions matter.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-pgn-code'>Example 2: PGN extraction in C</h3>
+<p>Target platform: C99 on any host or embedded compiler. The code applies the rules above to any 29-bit identifier.</p>
+<pre><code>#include &lt;stdint.h&gt;
+
+uint32_t j1939_pgn(uint32_t id)
+{
+    uint8_t dp = (uint8_t)((id &gt;&gt; 24) &amp; 0x01u);
+    uint8_t pf = (uint8_t)((id &gt;&gt; 16) &amp; 0xFFu);
+    uint8_t ps = (uint8_t)((id &gt;&gt;  8) &amp; 0xFFu);
+
+    if (pf &gt;= 240u) {
+        return ((uint32_t)dp &lt;&lt; 16) | ((uint32_t)pf &lt;&lt; 8) | ps;  /* PDU2: PS is part of PGN */
+    }
+    return ((uint32_t)dp &lt;&lt; 16) | ((uint32_t)pf &lt;&lt; 8);          /* PDU1: PS is destination */
+}
+
+/* j1939_pgn(0x18FEF100u) returns 0xFEF1 (65265). */</code></pre>
+</div>
+</section>
+
+<section>
+<h2 id='address-claiming'>Address claiming</h2>
+<p>Every J1939 node needs a unique source address on the bus. A node claims its address by sending an Address Claimed message. This message uses PGN 0xEE00 (PDU1, destination 0xFF, which is the global address), so every node sees it. The claim is sent with the node's proposed source address in the identifier and the node's 64-bit NAME in the data field.</p>
+
+<h3 id='name-arbitration'>NAME and arbitration</h3>
+<p>The NAME is a 64-bit value that identifies the node. It contains fields such as the industry group, function, manufacturer code and identity number. The exact field layout and the bit that marks an arbitrary-address-capable node are defined in J1939-81. Check that document before building a NAME.</p>
+<p>When two nodes claim the same address, the bus arbitrates between their claims. The node with the lower NAME value keeps the address. The other node must claim another address, if it can. A node that cannot change address leaves the network. The waiting time after a claim and the recovery steps are set in J1939-81.</p>
+
+<div class='example'>
+<h3 id='example-claim'>Example 3: the claim identifier for address 0x80</h3>
+<ol>
+<li>PGN for Address Claimed = 0xEE00. PF = 0xEE = 238, which is below 240, so this is PDU1.</li>
+<li>Destination (PS) = 0xFF, the global address.</li>
+<li>Source address = 0x80 (the proposed address).</li>
+<li>Priority 6 with R = 0 and DP = 0 gives the top byte 0x18.</li>
+<li>Identifier = 0x18 | PF 0xEE | PS 0xFF | SA 0x80 = 0x18EEFF80.</li>
+</ol>
+<p>Check: decoding 0x18EEFF80 with the rules above gives PF 238, so PS is a destination and the PGN is 238 x 256 = 60928 = 0xEE00. This matches the Address Claimed PGN.</p>
+</div>
+</section>
+
+<section>
+<h2 id='transport-protocol'>Transport Protocol (TP)</h2>
+<p>A single CAN frame carries up to 8 bytes. Larger messages use the Transport Protocol. It splits the message into packets and reassembles them at the receiver.</p>
+
+<h3 id='tp-cm-dt'>TP.CM and TP.DT</h3>
+<ul>
+<li><strong>TP.CM</strong> (connection management, PGN 0xEC00): control messages. The first byte selects the type. 0x10 is Request To Send (RTS), 0x11 is Clear To Send (CTS), 0x13 is End of Message Acknowledgement, 0xFF is connection abort. Broadcast Announce Message (BAM) uses control byte 0x20 and sends without flow control. Confirm the exact list in J1939-21.</li>
+<li><strong>TP.DT</strong> (data transfer, PGN 0xEB00): each data frame carries a 1-byte sequence number and 7 data bytes.</li>
+</ul>
+<p>An RTS frame carries the total message size in bytes (2 bytes, little-endian), the total number of packets (1 byte), the maximum number of packets per CTS (1 byte) and the PGN of the transported message (3 bytes, little-endian).</p>
+
+<h3 id='tp-limits'>Size limit</h3>
+<p>The number of packets is 1 byte, so the largest TP message has 255 packets. Each packet carries 7 bytes, so the limit is 255 x 7 = 1785 bytes.</p>
+
+<div class='example'>
+<h3 id='example-tp-count'>Example 4: packet count and RTS contents</h3>
+<p>Send a 100-byte message, PGN 0xFEF1, from source 0x00 to destination 0x80.</p>
+<ol>
+<li>Packets = ceil(100 / 7) = ceil(14.29) = 15 packets.</li>
+<li>Bytes in the last packet = 100 - 14 x 7 = 100 - 98 = 2 bytes. The remaining bytes of that packet are padded.</li>
+<li>RTS data bytes:
+  <ul>
+    <li>Byte 0: 0x10 (RTS).</li>
+    <li>Bytes 1 and 2: size 100 = 0x0064, little-endian: 0x64 0x00.</li>
+    <li>Byte 3: 15 packets = 0x0F.</li>
+    <li>Byte 4: 0xFF (no limit per CTS).</li>
+    <li>Bytes 5 to 7: PGN 0xFEF1, little-endian: 0xF1 0xFE 0x00.</li>
+  </ul>
+</li>
+<li>RTS data: 10 64 00 0F FF F1 FE 00. Identifier: TP.CM with DA 0x80 and SA 0x00 = 0x18EC8000.</li>
+</ol>
+<p>A second check: a 1000-byte message needs ceil(1000 / 7) = 143 packets, because 142 x 7 = 994 leaves 6 bytes in the 143rd packet. The largest message, 1785 bytes, needs 255 packets exactly.</p>
+</div>
+
+<h3 id='etp'>Extended Transport Protocol (ETP)</h3>
+<p>The ETP uses its own control and data PGNs (commonly given as 0xC800 for the control messages and 0xC700 for the data transfer). It uses a larger packet count field, which allows messages up to 16,777,215 bytes (2^24 - 1). This limit is commonly cited for ETP. Check the packet format and the limit in J1939-21 before implementing ETP, because the details differ from TP.</p>
+</section>
+
+<section>
+<h2 id='timing'>Bus timing</h2>
+<p>J1939 runs at 250 kbit/s. One bit lasts 1 / 250 kbit/s = 4 us. The frame length formulas in the frame formats page apply directly to J1939 frames, with extended identifiers.</p>
+
+<div class='example'>
+<h3 id='example-frame-time'>Example 5: time for one 8-byte J1939 frame</h3>
+<ol>
+<li>Extended frame, 8 data bytes: g = 54, s = 8.</li>
+<li>Worst-case bits = g + 8s + 13 + floor((g + 8s - 1) / 4) = 54 + 64 + 13 + floor(117 / 4) = 131 + 29 = 160 bits.</li>
+<li>Time = 160 bits x 4 us = 640 us.</li>
+</ol>
+<p>This is the worst case with stuff bits. A 1000-byte TP message at this rate needs 143 data frames plus the control frames, so it takes at least 143 x 640 us, about 91.5 ms, for the data frames alone. Real transfers add CTS and acknowledgement frames and gaps.</p>
+</div>
+</section>
+
+<section>
+<h2 id='diagram'>Diagram: TP session</h2>
+<pre class='diagram'>
+ Sender (SA 0x00)                              Receiver (DA 0x80)
+   |-- TP.CM RTS  (0x18EC8000) --------------&gt;|   size 100, 15 packets, PGN 0xFEF1
+   |&lt;------------ TP.CM CTS (0x18EC0080) ----|   send packets 1 to 15
+   |-- TP.DT seq 1 (0x18EB8000) -------------&gt;|
+   |-- TP.DT seq 2 (0x18EB8000) -------------&gt;|
+   |   ...                                    |
+   |-- TP.DT seq 15 (0x18EB8000) ------------&gt;|   last packet, 2 data bytes
+   |&lt;------------ TP.CM EOM ACK (0x18EC0080) -|   transfer complete
+</pre>
+<p>The diagram uses the same PGN and address rules as the examples. The CTS identifier swaps source and destination, so the receiver is the source of the CTS. The TP.DT identifiers use the same PGN for every packet, and the sequence number is inside the data.</p>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating PS as a destination when PF is 240 or above. For PDU2, PS is a group extension and belongs to the PGN.</li>
+<li>Forgetting that the TP packet has 7 data bytes, not 8. The packet count must use 7.</li>
+<li>Sending the RTS size or PGN in big-endian order. TP uses little-endian fields.</li>
+<li>Assuming a node that loses an address claim will keep its address. It must claim another address or stop using the bus.</li>
+<li>Using the 1785-byte TP limit for ETP messages, or assuming the ETP limit applies to every device.</li>
+<li>Assuming the same bus timing as classic CAN at 500 kbit/s. J1939 uses 250 kbit/s, so the frame takes twice as long.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details><summary>What is the PGN of identifier 0x18FEE000 if PF is 0xFE?</summary>
+<p>PF = 0xFE = 254, which is 240 or above, so PDU2 is used and PS is included. PS = 0xE0 = 224. DP = 0. PGN = 254 x 256 + 224 = 65024 + 224 = 65248, which is 0xFEE0.</p>
+</details>
+
+<details><summary>Two nodes claim address 0x80. Which keeps it?</summary>
+<p>The node with the lower NAME value keeps the address, according to the NAME arbitration rule in J1939-81. The other node must claim a different address or stop using the bus.</p>
+</details>
+
+<details><summary>How many TP.DT packets does a 300-byte message need?</summary>
+<p>ceil(300 / 7) = ceil(42.86) = 43 packets. The last packet carries 300 - 42 x 7 = 300 - 294 = 6 bytes.</p>
+</details>
+
+<details><summary>How long does a 160-bit frame take at 250 kbit/s?</summary>
+<p>Bit time = 4 us. 160 x 4 us = 640 us.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>SAE J1939-21, Data Link Layer (includes the Transport Protocol and Extended Transport Protocol). Check the current revision.</li>
+<li>SAE J1939-71, Vehicle Application Layer. Source for the defined PGNs and their contents.</li>
+<li>SAE J1939-81, Network Management Protocol. Source for address claiming and the NAME format.</li>
+<li>ISO 11783, Tractors and machinery for agriculture and forestry, Serial control and communications data network (ISOBUS), based on J1939.</li>
+<li>NMEA 2000, marine network standard based on the same CAN and J1939 model. Obtain the current edition from NMEA.</li>
+<li>See also <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. Related pages: <a href='frame-formats.html'>frame formats</a>, <a href='arbitration.html'>arbitration</a>, <a href='other-protocols.html'>NMEA 2000 and other protocols</a> and <a href='canopen.html'>CANopen</a>.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

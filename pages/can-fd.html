@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>15. CAN FD | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>15. CAN FD</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain what CAN FD changes at the frame level: data field size, the FDF, BRS and ESI bits, and the DLC mapping.</li>
+<li>Describe where the CRC-17 and CRC-21 fields are used and why the polynomials differ from CRC-15.</li>
+<li>Explain bit rate switching and identify the frame bits sent at the nominal rate and at the data rate.</li>
+<li>Calculate nominal and data-phase bit timing in time quanta, including sample points.</li>
+<li>Distinguish FD tolerant nodes from FD-capable nodes and state the transceiver limits on data rate.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Overview</h2>
+<p>CAN FD (flexible data rate) is an extension of classic CAN 2.0 that keeps the same arbitration method, the same identifier formats and the same bus wiring. It changes two things: the data field can carry up to 64 bytes, and the data field can be sent at a higher bit rate than the arbitration phase. Bosch published the CAN FD specification 1.0 in 2012. The data link layer is now part of ISO 11898-1:2015.</p>
+<p>The gain comes from the data phase. The arbitration field and the first control bits, up to BRS, run at the nominal bit rate, which must be the same on every node so that arbitration works. The payload then runs at a faster data bit rate. Common data-phase rates are 2, 4, 5 or 8 Mbit/s, depending on the device. The actual limit is set by the transceiver and the bus length, covered below.</p>
+</section>
+
+<section>
+<h2 id='frame-format'>Frame format</h2>
+<p>A CAN FD frame keeps the classic fields SOF, identifier, IDE, DLC, data, CRC, ACK and EOF. It adds three control bits in the positions of the classic reserved bits.</p>
+
+<h3 id='control-bits'>FDF, res and the flag bits</h3>
+<ul>
+<li><strong>FDF (FD format)</strong>: a recessive bit that marks the frame as a CAN FD frame. It takes the place of the classic r0 bit.</li>
+<li><strong>res</strong>: a reserved bit that replaces the second classic reserved bit. Transmitters send it dominant.</li>
+<li><strong>BRS (bit rate switch)</strong>: when recessive, the data phase runs at the data bit rate. When dominant, the whole frame stays at the nominal rate.</li>
+<li><strong>ESI (error state indicator)</strong>: set to dominant by a transmitter that is error-active. It is recessive when the transmitter is error-passive. Receivers use it only for diagnosis.</li>
+</ul>
+<p>The exact transmitter behaviour for the reserved bits and the ESI value is defined in ISO 11898-1. Check that text before writing a controller driver.</p>
+
+<h3 id='dlc-mapping'>DLC mapping</h3>
+<p>The DLC field is still 4 bits. In CAN FD, values 0 to 8 mean the same byte counts as classic CAN. Values 9 to 15 map to larger sizes.</p>
+<table>
+<thead><tr><th>DLC (decimal)</th><th>DLC (binary)</th><th>Data bytes</th></tr></thead>
+<tbody>
+<tr><td>0 to 8</td><td>0000 to 1000</td><td>0 to 8 (same as classic)</td></tr>
+<tr><td>9</td><td>1001</td><td>12</td></tr>
+<tr><td>10</td><td>1010</td><td>16</td></tr>
+<tr><td>11</td><td>1011</td><td>20</td></tr>
+<tr><td>12</td><td>1100</td><td>24</td></tr>
+<tr><td>13</td><td>1101</td><td>32</td></tr>
+<tr><td>14</td><td>1110</td><td>48</td></tr>
+<tr><td>15</td><td>1111</td><td>64</td></tr>
+</tbody>
+</table>
+<p>A receiver that reads DLC as a byte count will misread any frame with DLC 9 to 15. Always convert through this table.</p>
+</section>
+
+<section>
+<h2 id='frame-diagram'>Frame with two bit-rate phases</h2>
+<p>The diagram shows a standard-identifier CAN FD frame. Blue fields run at the nominal bit rate. Orange fields run at the data bit rate. The switch to the data rate happens after the BRS bit, and the switch back happens at the CRC delimiter.</p>
+<svg viewBox='0 0 900 150' role='img' aria-label='CAN FD frame showing nominal and data bit-rate phases' xmlns='http://www.w3.org/2000/svg' width='100%'>
+<rect x='10' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='24' y='64' font-size='11' text-anchor='middle'>SOF</text>
+<rect x='38' y='40' width='110' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='93' y='64' font-size='11' text-anchor='middle'>ID (11 bits)</text>
+<rect x='148' y='40' width='30' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='163' y='64' font-size='11' text-anchor='middle'>r1</text>
+<rect x='178' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='192' y='64' font-size='11' text-anchor='middle'>IDE</text>
+<rect x='206' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='220' y='64' font-size='11' text-anchor='middle'>FDF</text>
+<rect x='234' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='248' y='64' font-size='11' text-anchor='middle'>res</text>
+<rect x='262' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='276' y='64' font-size='11' text-anchor='middle'>BRS</text>
+<rect x='290' y='40' width='28' height='40' fill='#ffd9a8' stroke='#333'/>
+<text x='304' y='64' font-size='11' text-anchor='middle'>ESI</text>
+<rect x='318' y='40' width='60' height='40' fill='#ffd9a8' stroke='#333'/>
+<text x='348' y='64' font-size='11' text-anchor='middle'>DLC (4)</text>
+<rect x='378' y='40' width='230' height='40' fill='#ffd9a8' stroke='#333'/>
+<text x='493' y='64' font-size='11' text-anchor='middle'>Data (0 to 64 bytes)</text>
+<rect x='608' y='40' width='130' height='40' fill='#ffd9a8' stroke='#333'/>
+<text x='673' y='64' font-size='11' text-anchor='middle'>stuff + CRC</text>
+<rect x='738' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='752' y='64' font-size='11' text-anchor='middle'>CRCd</text>
+<rect x='766' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='780' y='64' font-size='11' text-anchor='middle'>ACK</text>
+<rect x='794' y='40' width='28' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='808' y='64' font-size='11' text-anchor='middle'>ACKd</text>
+<rect x='822' y='40' width='58' height='40' fill='#cfe2ff' stroke='#333'/>
+<text x='851' y='64' font-size='11' text-anchor='middle'>EOF</text>
+<line x1='290' y1='25' x2='290' y2='92' stroke='#b00' stroke-dasharray='4 3'/>
+<text x='290' y='18' font-size='11' fill='#b00' text-anchor='middle'>switch to data rate</text>
+<line x1='738' y1='25' x2='738' y2='92' stroke='#b00' stroke-dasharray='4 3'/>
+<text x='738' y='18' font-size='11' fill='#b00' text-anchor='middle'>back to nominal</text>
+<text x='150' y='115' font-size='12' text-anchor='middle'>Nominal bit rate (arbitration and control)</text>
+<text x='493' y='115' font-size='12' text-anchor='middle'>Data bit rate (ESI to CRC, incl. stuff bits)</text>
+<text x='800' y='130' font-size='12' text-anchor='middle'>Nominal</text>
+</svg>
+<pre class='diagram'>
+  |&lt;------- nominal ------&gt;|BRS|&lt;---------- data bit rate ----------&gt;|&lt;- nominal -&gt;|
+  SOF ID  r1 IDE FDF res BRS | ESI DLC  Data (0..64 bytes)  CRC   | CRCd ACK ACKd EOF
+</pre>
+</section>
+
+<section>
+<h2 id='data-field-size'>Data field size and the 64-byte limit</h2>
+<p>A CAN FD frame can carry up to 64 data bytes, but only the DLC values in the table above are legal payload sizes. A 12-byte payload uses DLC 9. A 13-byte payload has no exact DLC value, so the sender must pad it to 16 bytes with DLC 10. The receiver then sees 16 bytes. Protocol designers usually fix payload sizes to a value in the table to avoid this padding problem.</p>
+</section>
+
+<section>
+<h2 id='crc'>CRC-17 and CRC-21</h2>
+<p>Classic CAN uses CRC-15 over the frame. CAN FD uses a longer CRC that gives better error detection on the longer data field:</p>
+<ul>
+<li><strong>CRC-17</strong>, generator polynomial 0x1685B, used for data fields up to 16 bytes.</li>
+<li><strong>CRC-21</strong>, generator polynomial 0x302899, used for data fields over 16 bytes.</li>
+</ul>
+<p>The CRC covers the frame from SOF through the data field, including the control bits. The initial value of the shift register and the bit ordering for these polynomials are not restated here, and the classic CRC-15 initial value of 0 should not be assumed for them. Take both from ISO 11898-1 before implementing the algorithm. Also check how the leading term of each polynomial is written. In the CRC-15 notation, the top x^15 term is implicit, and the same convention may apply to CRC-17. Confirm this in the standard.</p>
+<p>CAN FD also inserts fixed stuff bits in front of the CRC field, and then one stuff bit after every four stuff bits inside the CRC field. Stuff bits in the data phase are counted in a stuff count field. Verify the exact rules in ISO 11898-1.</p>
+</section>
+
+<section>
+<h2 id='bit-rate-switching'>Bit rate switching</h2>
+<p>Bit rate switching (BRS) lets one frame use two bit rates. Every node must use the same nominal bit rate and the same data bit rate. The sequence is:</p>
+<ol>
+<li>The transmitter starts the frame at the nominal bit rate and sets BRS recessive.</li>
+<li>Nodes switch their bit timing to the data bit rate after the BRS bit.</li>
+<li>The ESI, DLC, data, stuff count and CRC fields run at the data bit rate.</li>
+<li>At the CRC delimiter, all nodes switch back to the nominal rate for the ACK field and EOF.</li>
+</ol>
+<p>This design keeps arbitration safe. Two nodes compete for the bus only in the arbitration field, and that field runs at the common nominal rate. The data phase has no arbitration, so a faster rate there does not break the wired-AND logic.</p>
+</section>
+
+<section>
+<h2 id='timing'>Timing with two bit rates</h2>
+<p>A CAN FD controller holds two sets of bit timing registers, one for each rate. Each set has the same structure as classic CAN timing: Sync_Seg, Prop_Seg, Phase_Seg1 and Phase_Seg2. Each set has its own time quantum and sample point. The formulas from the bit timing page apply to each set separately.</p>
+
+<h3 id='nominal-timing'>Nominal phase</h3>
+<p>The nominal phase sets arbitration. Use a sample point in the typical range of 75 to 87.5 percent, and keep the bus length limits for the nominal rate in mind.</p>
+
+<h3 id='data-timing'>Data phase</h3>
+<p>The data phase runs faster, so each bit has fewer time quanta. Choose a sample point that leaves room for the transceiver loop delay. Many controllers also offer transmitter delay compensation (TDC), which shifts the measured edge. Check the controller reference manual for the TDC settings it supports.</p>
+
+<h3 id='worked-tq'>Worked tq arithmetic</h3>
+<p>Example 2 in the worked examples section shows the tq arithmetic for both phases. It uses a 40 MHz CAN clock as an example value, not a required one.</p>
+</section>
+
+<section>
+<h2 id='node-types'>FD tolerant and FD-capable nodes</h2>
+<p>Nodes on one bus fall into two groups:</p>
+<ul>
+<li><strong>FD-capable</strong>: the controller can transmit and receive CAN FD frames and use the data phase.</li>
+<li><strong>FD tolerant</strong>: a classic CAN controller that does not raise an error on CAN FD frames. It accepts those frames, but it does not use their data. A tolerant node cannot send or act on FD messages.</li>
+</ul>
+<p>A classic CAN node reads the fields after IDE with the classic layout: a DLC in place of FDF, res, BRS and ESI, and a CRC-15 instead of CRC-17 or CRC-21. A CAN FD frame places its fields differently, so a node that does not tolerate FD frames typically detects a CRC or form error and flags it. This is why a bus with classic nodes needs tolerant nodes, or the FD traffic must be designed around them. Confirm the tolerance behaviour in each controller datasheet, because product behaviour differs.</p>
+</section>
+
+<section>
+<h2 id='transceivers'>Transceiver requirements</h2>
+<p>The transceiver limits the data rate. A signal leaves the transmitter, travels through the transceiver and the bus, and returns to the transmitter's receive path. This round trip is the loop delay. The sample point must fall after the edge has returned, so a higher data rate leaves less time for the loop delay. The transceiver datasheet gives the loop delay, the maximum data rate and the common-mode range. Check those values for the exact part you use.</p>
+<p>The bus length limits in the physical layer section also apply. Stubs must be short at high data rates. Choose a transceiver rated for the data rate you need, not only for the nominal rate.</p>
+
+<h3 id='loop-delay'>Loop delay limit</h3>
+<p>The loop delay sets the data-rate ceiling. Example 3 in the worked examples section gives a simplified check. It does not replace the datasheet or the controller's sample-point rules.</p>
+</section>
+
+<section>
+<h2 id='examples'>Worked examples</h2>
+
+<div class='example'>
+<h3 id='example-dlc'>Example 1: payload size from DLC</h3>
+<p>A frame arrives with DLC = 1101 in binary. Find the data length.</p>
+<ol>
+<li>Convert to decimal: 1101 = 8 + 4 + 0 + 1 = 13.</li>
+<li>Look up DLC 13 in the mapping table. It maps to 32 bytes.</li>
+<li>Result: 32 data bytes. Note that the frame is not 13 bytes long.</li>
+</ol>
+</div>
+
+<div class='example'>
+<h3 id='example-timing'>Example 2: nominal and data-phase timing</h3>
+<p>Target: nominal 500 kbit/s and data phase 2 Mbit/s. CAN clock: 40 MHz.</p>
+<p><strong>Nominal phase</strong></p>
+<ol>
+<li>Bit time = 1 / 500 kbit/s = 2 us.</li>
+<li>Choose BRP = 5. Time quantum tq = BRP / f_clk = 5 / 40 MHz = 125 ns.</li>
+<li>Total tq per bit = 2 us / 125 ns = 16 tq.</li>
+<li>Choose Sync_Seg = 1, Prop_Seg = 5, Phase_Seg1 = 8, Phase_Seg2 = 2. Sum = 1 + 5 + 8 + 2 = 16 tq. Check: 16 x 125 ns = 2 us.</li>
+<li>Sample point = (1 + 5 + 8) / 16 = 14 / 16 = 87.5 percent.</li>
+<li>SJW &lt;= min(8, 2) = 2. Use SJW = 2.</li>
+</ol>
+<p><strong>Data phase</strong></p>
+<ol>
+<li>Bit time = 1 / 2 Mbit/s = 500 ns.</li>
+<li>Choose BRP = 1. tq = 1 / 40 MHz = 25 ns.</li>
+<li>Total tq per bit = 500 ns / 25 ns = 20 tq.</li>
+<li>Choose Sync_Seg = 1, Prop_Seg = 8, Phase_Seg1 = 6, Phase_Seg2 = 5. Sum = 1 + 8 + 6 + 5 = 20 tq. Check: 20 x 25 ns = 500 ns.</li>
+<li>Sample point = (1 + 8 + 6) / 20 = 15 / 20 = 75 percent. This is 375 ns after the start of the bit.</li>
+<li>SJW &lt;= min(6, 5) = 5. Use SJW = 4.</li>
+</ol>
+<p>The data-phase Prop_Seg of 8 tq (200 ns) is chosen to cover the loop delay in Example 3.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-loop'>Example 3: loop delay and maximum data rate</h3>
+<p>Assume a transceiver loop delay of 150 ns (example value; read the real figure from the datasheet). The sample point is 75 percent of the bit time T. The sample must come after the loop delay.</p>
+<ol>
+<li>Condition: 0.75 x T must be greater than 150 ns.</li>
+<li>Solve: T &gt; 150 ns / 0.75 = 200 ns.</li>
+<li>Maximum data rate = 1 / 200 ns = 5 Mbit/s.</li>
+<li>With a 2 Mbit/s data rate, T = 500 ns. Check: 0.75 x 500 ns = 375 ns, which is greater than 150 ns, so the sample point is valid with margin.</li>
+</ol>
+<p>This simplified check ignores bus propagation, sample point tolerance and the controller's own compensation. Use it only to see the trend. A real design uses the datasheet figures and the controller's secondary sample point settings.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-frame-time'>Example 4: data-phase time for a 64-byte frame</h3>
+<p>Compare the time spent on the data field of a 64-byte CAN FD frame at 2 Mbit/s with an 8-byte classic frame at 500 kbit/s.</p>
+<ol>
+<li>64 bytes x 8 bits = 512 bits.</li>
+<li>Data-phase bit time = 500 ns. Time = 512 x 500 ns = 256 us.</li>
+<li>Classic 8-byte frame at 500 kbit/s: 135 worst-case bits (from the frame formats page). Time = 135 x 2 us = 270 us.</li>
+</ol>
+<p>The 64-byte FD frame carries eight times the data in about the same time. This comparison counts only the data field, and it leaves out stuff bits, the CRC and the fixed fields.</p>
+</div>
+</section>
+
+<section>
+<h2 id='diagram-timing'>Diagram: bit timing segments</h2>
+<pre class='diagram'>
+ One bit (nominal: 16 tq, 2 us)
+ |Sync|&lt;------- Prop_Seg -------&gt;|&lt;---- Phase_Seg1 ----&gt;|&lt;-- Phase_Seg2 --&gt;|
+ |  1 |          5 tq            |         8 tq         |       2 tq       |
+                                  ^ sample point after 14 tq (87.5 percent)
+
+ One bit (data: 20 tq, 500 ns)
+ |Sync|&lt;------------- Prop_Seg 8 tq -----------&gt;|&lt;- Phase1 6 tq -&gt;|&lt;- Phase2 5 tq -&gt;|
+ |  1 |                                        |                 |        5 tq     |
+                                                ^ sample after 15 tq (75 percent)
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Setting a data bit rate without setting BRS. The frame then stays at the nominal rate, and the data phase is never used.</li>
+<li>Reading DLC as a byte count. DLC 9 to 15 do not mean 9 to 15 bytes.</li>
+<li>Putting a classic CAN node on a CAN FD bus without checking whether it is FD tolerant.</li>
+<li>Choosing a data rate from the controller specification alone. The transceiver loop delay and stub length can make the link fail first.</li>
+<li>Mismatching the nominal rate or sample point between nodes. Arbitration then fails even when the data rate matches.</li>
+<li>Assuming the CRC-15 initial value and bit order apply to CRC-17 or CRC-21. Confirm these in ISO 11898-1.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details><summary>Which frame bits run at the nominal rate when BRS is set?</summary>
+<p>SOF, the identifier, the arbitration control bits up to and including BRS run at the nominal rate. The switch to the data rate happens after BRS, so ESI, DLC, data, stuff count and CRC run at the data rate. The CRC delimiter returns the bus to the nominal rate, which keeps the ACK and EOF at the nominal rate.</p>
+</details>
+
+<details><summary>A DLC value of 10 is received. How many data bytes does the frame carry?</summary>
+<p>16 bytes. DLC 10 is decimal 10, which is binary 1010, and the mapping table gives 16 bytes for this value.</p>
+</details>
+
+<details><summary>Why can a classic CAN node break on a CAN FD frame?</summary>
+<p>A classic controller parses the fields after IDE in the classic layout. The FD fields (FDF, res, BRS, ESI) change how the DLC and data are read, and the CRC length differs. The mismatch typically produces a CRC or form error. An FD tolerant node avoids this error but does not use the FD data.</p>
+</details>
+
+<details><summary>With a 150 ns loop delay, is 2 Mbit/s data rate within the limit?</summary>
+<p>Yes, by the simplified check. The bit time is 500 ns, so a 75 percent sample point falls at 375 ns, which is later than 150 ns. The maximum rate from the same check is about 5 Mbit/s. The datasheet and controller settings still decide the final limit.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Check for a newer edition before design work.</li>
+<li>ISO 11898-2:2016, Part 2: High-speed medium access unit (physical layer).</li>
+<li>Bosch, CAN with Flexible Data-Rate (CAN FD) Specification, Version 1.0, 2012.</li>
+<li>Controller and transceiver datasheets for the exact parts in use (loop delay, data-rate limit, TDC and sample-point settings).</li>
+<li>See also <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a> and <a href='references.html'>bibliography</a>. Related pages: <a href='bit-timing.html'>bit timing</a>, <a href='frame-formats.html'>frame formats</a>, <a href='physical-layer.html'>physical layer</a>, <a href='transceivers-controllers.html'>transceivers and controllers</a> and <a href='can-xl.html'>CAN XL</a>.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>
