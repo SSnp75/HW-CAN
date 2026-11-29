@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>5. Frame formats | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>5. Frame formats</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Name every field of a standard data frame (11-bit identifier) and an extended data frame (29-bit identifier), and give the bit count of each field.</li>
+<li>Explain which fields are subject to bit stuffing and which fixed-form fields are not.</li>
+<li>Decode a raw standard data frame bit by bit, including the position of the stuff bit.</li>
+<li>Calculate the unstuffed length and the worst-case stuffed length of a frame from its data length.</li>
+<li>Pack an 11-bit identifier, the control bits and the DLC into a byte array in C.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Frame overview</h2>
+<p>A CAN 2.0 data frame is a sequence of fields sent on the bus from the most significant bit of each field to the least significant bit. Bits are sent in order, one per bit time. A dominant bit is logic 0 and a recessive bit is logic 1 (see <a href='arbitration.html'>arbitration</a>).</p>
+<p>The frame has three groups of fields:</p>
+<ul>
+<li><strong>Stuffed region:</strong> SOF through the end of the CRC sequence. Bit stuffing applies here (see <a href='bit-stuffing.html'>bit stuffing</a>).</li>
+<li><strong>Fixed-form trailer:</strong> CRC delimiter, ACK slot, ACK delimiter and end-of-frame (EOF). These bits have fixed values and are not stuffed.</li>
+<li><strong>Intermission:</strong> three recessive bits that separate one frame from the next. They are not part of the frame itself, but they count toward bus occupancy.</li>
+</ul>
+<p>The two frame formats differ only in the arbitration and control fields. The data field, CRC field and trailer are the same.</p>
+</section>
+
+<section>
+<h2 id='standard-frame'>Standard frame (11-bit identifier)</h2>
+<p>The standard format is defined in CAN 2.0A and is the format used by CAN 2.0B nodes when they send an 11-bit identifier. The fields, in order, are:</p>
+<ul>
+<li><strong>SOF (start of frame):</strong> one dominant bit. A node that is idle on the bus starts a frame by driving this bit, which also gives receivers a falling edge to synchronize to.</li>
+<li><strong>Identifier:</strong> 11 bits, ID10 (most significant) to ID0. The identifier sets the message priority. A lower value wins arbitration.</li>
+<li><strong>RTR (remote transmission request):</strong> one bit. Dominant (0) for a data frame, recessive (1) for a remote frame (see <a href='frame-types.html'>frame types</a>).</li>
+<li><strong>IDE (identifier extension):</strong> one bit. Dominant (0) in a standard frame. This is how a receiver knows the frame has an 11-bit identifier.</li>
+<li><strong>r0:</strong> one reserved bit. The transmitter sends it dominant (0). Receivers accept either value.</li>
+<li><strong>DLC (data length code):</strong> four bits, giving the number of data bytes. In classic CAN, DLC values 0 to 8 mean 0 to 8 bytes. Values 9 to 15 are not valid data lengths, and receivers treat them as 8 bytes.</li>
+<li><strong>Data field:</strong> 0 to 8 bytes in classic CAN (0 to 64 bits), transmitted most significant bit first within each byte.</li>
+<li><strong>CRC field:</strong> the 15-bit CRC sequence, followed by the CRC delimiter. The CRC algorithm is covered in <a href='error-detection.html'>error detection and CRC-15</a>.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='extended-frame'>Extended frame (29-bit identifier)</h2>
+<p>The extended format carries a 29-bit identifier. It is split into two parts, ID-A (11 bits, the base identifier) and ID-B (18 bits, the extension). The bits that differ from the standard frame are:</p>
+<ul>
+<li><strong>SRR (substitute remote request):</strong> one bit, sent recessive. It takes the place of the RTR bit of the standard frame.</li>
+<li><strong>IDE:</strong> one bit, sent recessive (1). Receivers read this as the marker for an extended frame.</li>
+<li><strong>ID-B:</strong> 18 bits, transmitted after IDE.</li>
+<li><strong>RTR:</strong> moves to the end of the arbitration field, after ID-B.</li>
+<li><strong>r1 and r0:</strong> two reserved bits, both transmitted dominant, after RTR.</li>
+</ul>
+<p>Because SRR and IDE are recessive, an extended frame loses arbitration to a standard frame with the same 11-bit base identifier. At the position where the standard frame sends dominant RTR, the extended frame sends recessive SRR, so the standard frame wins that bit.</p>
+</section>
+
+<section>
+<h2 id='field-table'>Field-by-field table</h2>
+<p>Bit counts are for the unstuffed frame. Stuff bits are added on top of these counts, as described in the bit-stuffing page.</p>
+<table>
+<thead>
+<tr><th>Field</th><th>Standard bits</th><th>Extended bits</th><th>Stuffed</th><th>Purpose</th></tr>
+</thead>
+<tbody>
+<tr><td>SOF</td><td>1</td><td>1</td><td>Yes</td><td>Starts the frame with a dominant bit.</td></tr>
+<tr><td>Arbitration field</td><td>12 (ID plus RTR)</td><td>32 (ID-A, SRR, IDE, ID-B, RTR)</td><td>Yes</td><td>Identifier and frame-type bits that nodes compare during arbitration.</td></tr>
+<tr><td>Identifier</td><td>11</td><td>11 + 18 = 29</td><td>Yes</td><td>Message identifier. Sets priority.</td></tr>
+<tr><td>RTR</td><td>1</td><td>1</td><td>Yes</td><td>0 for a data frame, 1 for a remote frame.</td></tr>
+<tr><td>SRR</td><td>not present</td><td>1</td><td>Yes</td><td>Recessive placeholder in extended frames.</td></tr>
+<tr><td>IDE</td><td>1</td><td>1</td><td>Yes</td><td>0 for standard, 1 for extended.</td></tr>
+<tr><td>r0</td><td>1</td><td>1</td><td>Yes</td><td>Reserved, sent dominant.</td></tr>
+<tr><td>r1</td><td>not present</td><td>1</td><td>Yes</td><td>Reserved, sent dominant.</td></tr>
+<tr><td>DLC</td><td>4</td><td>4</td><td>Yes</td><td>Data length, 0 to 8 bytes in classic CAN.</td></tr>
+<tr><td>Data field</td><td>8 x n (n = 0 to 8)</td><td>8 x n (n = 0 to 8)</td><td>Yes</td><td>Payload.</td></tr>
+<tr><td>CRC field</td><td>15</td><td>15</td><td>Yes</td><td>CRC-15 over SOF through the data field.</td></tr>
+<tr><td>CRC delimiter</td><td>1</td><td>1</td><td>No</td><td>Recessive. Separates the CRC from the ACK field.</td></tr>
+<tr><td>ACK slot</td><td>1</td><td>1</td><td>No</td><td>Transmitter sends recessive. Each receiver that accepts the frame drives it dominant.</td></tr>
+<tr><td>ACK delimiter</td><td>1</td><td>1</td><td>No</td><td>Recessive.</td></tr>
+<tr><td>EOF</td><td>7</td><td>7</td><td>No</td><td>Seven recessive bits. Receivers do not stuff here.</td></tr>
+<tr><td>Intermission</td><td>3</td><td>3</td><td>No</td><td>Minimum recessive gap before the next frame or bus idle.</td></tr>
+</tbody>
+</table>
+<p>Adding up the table gives the unstuffed length. For a standard frame with n data bytes, SOF through EOF is 1 + 11 + 1 + 1 + 1 + 4 + 8n + 15 + 1 + 1 + 1 + 7 = 44 + 8n bits. Adding the 3-bit intermission gives 47 + 8n bits. For an extended frame, SOF through EOF is 64 + 8n bits, and with intermission it is 67 + 8n bits.</p>
+</section>
+
+<section>
+<h2 id='bit-level-diagram'>Bit-level layout</h2>
+<p>The diagram below shows the same fields as a single bit sequence for the standard data frame used in the worked example. The numbers are unstuffed bit positions, counting SOF as bit 1.</p>
+<pre class='diagram'><code>Bit position:  1  | 2 ........ 12 | 13  | 14  | 15 | 16 ... 19 | 20 ....... 35 | 36 ........ 50 | 51  | 52  | 53  | 54 ...... 60 | 61 ... 63
+Field:        SOF | ID10 ... ID0 | RTR | IDE | r0 | DLC3..DLC0| Data (16 bit)  | CRC (15 bit)    | CRC | ACK | ACK | EOF (7 bit)  | IFS (3 bit)
+                                                                                                      | del | slot| del |              | intermission
+Value:         0  | 0 0 1 0 0 1 0 0 0 1 1 | 0 | 0 | 0 | 0 0 1 0 | 0001 0010 0011 0100 | 011011010110111 | 1 | 1 | 1 | 1111111 | 111
+
+Stuff bit:  one stuff bit is inserted after bit 17 (DLC2), because bits 13 to 17 are five consecutive 0s.
+Transmitted order: 1 to 17, then stuff bit 1, then bit 18 onward. The frame occupies 64 bit times on the wire.</code></pre>
+<p>Reading the diagram: the arbitration field is bits 2 to 13 (ID plus RTR). The control field is bits 14 to 19 (IDE, r0, DLC). The stuffed region is bits 1 to 50 plus one stuff bit.</p>
+</section>
+
+<section>
+<h2 id='worked-example-frame'>Raw byte layout: ID 0x123, DLC 2, data 0x12 0x34</h2>
+<p>This is a standard data frame. The identifier is 0x123 (binary 001 0010 0011), the DLC is 2, and the payload is two bytes, 0x12 and 0x34. The CRC is computed over the 35 bits from SOF through the end of the data field. The table lists the unstuffed bit values.</p>
+<table>
+<thead>
+<tr><th>Field</th><th>Bit values (transmit order)</th><th>Bit count</th><th>Note</th></tr>
+</thead>
+<tbody>
+<tr><td>SOF</td><td>0</td><td>1</td><td>Dominant start.</td></tr>
+<tr><td>ID10 to ID0</td><td>0 0 1 0 0 1 0 0 0 1 1</td><td>11</td><td>0x123 in binary.</td></tr>
+<tr><td>RTR</td><td>0</td><td>1</td><td>Data frame.</td></tr>
+<tr><td>IDE</td><td>0</td><td>1</td><td>Standard frame.</td></tr>
+<tr><td>r0</td><td>0</td><td>1</td><td>Reserved, sent 0.</td></tr>
+<tr><td>DLC</td><td>0 0 1 0</td><td>4</td><td>DLC 2, so two data bytes follow.</td></tr>
+<tr><td>Data byte 0</td><td>0 0 0 1 0 0 1 0</td><td>8</td><td>0x12, most significant bit first.</td></tr>
+<tr><td>Data byte 1</td><td>0 0 1 1 0 1 0 0</td><td>8</td><td>0x34, most significant bit first.</td></tr>
+<tr><td>CRC</td><td>0 1 1 0 1 1 0 1 0 1 1 0 1 1 1</td><td>15</td><td>CRC-15 = 0x36B7.</td></tr>
+<tr><td>CRC delimiter</td><td>1</td><td>1</td><td>Recessive, not stuffed.</td></tr>
+<tr><td>ACK slot</td><td>1</td><td>1</td><td>Sent recessive. A receiver overwrites it with dominant.</td></tr>
+<tr><td>ACK delimiter</td><td>1</td><td>1</td><td>Recessive.</td></tr>
+<tr><td>EOF</td><td>1 1 1 1 1 1 1</td><td>7</td><td>Recessive.</td></tr>
+<tr><td>Intermission</td><td>1 1 1</td><td>3</td><td>Recessive gap.</td></tr>
+</tbody>
+</table>
+<p>The stuffed version of SOF through the CRC sequence is 51 bits long. The stuff bit (shown in brackets) is the 18th transmitted bit:</p>
+<pre><code>unstuffed (50 bits): 0 00100100011 000 0010 0001001000110100 011011010110111
+stuffed    (51 bits): 00010010001100000[1]100001001000110100011011010110111</code></pre>
+</section>
+
+<section>
+<h2 id='worked-bit-count'>Worst-case length of the example frame</h2>
+<div class='example'>
+<h3 id='example-bit-count'>Example: bit count for a standard frame with 2 data bytes</h3>
+<p>Formula, from Tindell, Hansson and Wellings (1994), used in the facts sheet for this site:</p>
+<p>C = g + 8s + 13 + floor((g + 8s - 1) / 4) bits</p>
+<p>where g is the number of stuffable bits excluding data (34 for a standard frame, 54 for an extended frame) and s is the number of data bytes.</p>
+<p>Step 1, unstuffed length. For a standard frame, g + 8s + 13 = 34 + 16 + 13 = 63 bits. This matches the 63 bits counted in the table above (SOF through intermission).</p>
+<p>Step 2, worst-case stuff bits. The stuffable region has g + 8s = 34 + 16 = 50 bits. The bound is floor((50 - 1) / 4) = floor(49 / 4) = 12 stuff bits.</p>
+<p>Step 3, total. C = 63 + 12 = 75 bits.</p>
+<p>Step 4, duration at 500 kbit/s. One bit time is 1 / 500,000 s = 2 us. Duration = 75 bits x 2 us/bit = 150 us.</p>
+<p>Result: a worst-case standard frame with 2 data bytes is 75 bits, or 150 us at 500 kbit/s. The example frame above needs only one stuff bit, so its actual length is 64 bits.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-max-length'>Example: 8-byte standard and extended frames</h3>
+<p>Standard frame, s = 8, g = 34:</p>
+<p>Step 1: g + 8s = 34 + 64 = 98 bits. Adding 13 trailing bits gives 111 bits unstuffed.</p>
+<p>Step 2: floor((98 - 1) / 4) = floor(97 / 4) = 24 stuff bits.</p>
+<p>Step 3: C = 111 + 24 = 135 bits. At 500 kbit/s, 135 x 2 us = 270 us.</p>
+<p>Extended frame, s = 8, g = 54:</p>
+<p>Step 1: g + 8s = 54 + 64 = 118 bits. Adding 13 gives 131 bits unstuffed.</p>
+<p>Step 2: floor((118 - 1) / 4) = floor(117 / 4) = 29 stuff bits.</p>
+<p>Step 3: C = 131 + 29 = 160 bits. At 500 kbit/s, 160 x 2 us = 320 us.</p>
+</div>
+</section>
+
+<section>
+<h2 id='illustrative-code'>Illustrative code: packing the identifier and DLC</h2>
+<p>Target platform: portable C99, shown only to illustrate the bit layout. Real CAN controllers do this packing in hardware, and driver APIs such as SocketCAN use their own structures. The code packs RTR, IDE, r0, the 11-bit identifier and the DLC into an 18-bit header, then writes that header as three bytes, most significant bit first, with the last 6 bits zero-padded.</p>
+<pre><code>/* Illustrative only. Packs the arbitration and control bits of a standard
+ * data frame (ID 11 bits, RTR, IDE, r0, DLC 4 bits = 18 bits) into 3 bytes.
+ * The final byte is left-aligned, so its low 6 bits are zero padding. */
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+static void pack_std_header(uint16_t id, uint8_t rtr, uint8_t ide,
+                            uint8_t r0, uint8_t dlc, uint8_t out[3])
+{
+    uint32_t header;
+
+    header = ((uint32_t)(id &amp; 0x7FFu) &lt;&lt; 7)   /* ID in bits 17..7  */
+           | ((uint32_t)(rtr &amp; 1u) &lt;&lt; 6)    /* RTR in bit 6      */
+           | ((uint32_t)(ide &amp; 1u) &lt;&lt; 5)    /* IDE in bit 5      */
+           | ((uint32_t)(r0  &amp; 1u) &lt;&lt; 4)    /* r0 in bit 4       */
+           | ((uint32_t)(dlc &amp; 0xFu));         /* DLC in bits 3..0  */
+
+    out[0] = (uint8_t)(header &gt;&gt; 10);             /* bits 17..10 */
+    out[1] = (uint8_t)(header &gt;&gt; 2);              /* bits 9..2   */
+    out[2] = (uint8_t)((header &amp; 0x3u) &lt;&lt; 6);    /* bits 1..0   */
+}
+
+int main(void)
+{
+    uint8_t buf[3];
+
+    /* ID 0x123, data frame (RTR 0), standard (IDE 0), r0 0, DLC 2 */
+    pack_std_header(0x123u, 0, 0, 0, 2, buf);
+    printf("%02X %02X %02X\n", buf[0], buf[1], buf[2]);   /* prints 24 60 80 */
+    return 0;
+}</code></pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li><strong>Leaving stuff bits out of the length.</strong> The unstuffed count is the minimum. Bus load and response time calculations must use the stuffed length, which can add up to one bit per four bits of the stuffed region.</li>
+<li><strong>Treating DLC 9 to 15 as larger payloads in classic CAN.</strong> In classic CAN these DLC values still mean 8 data bytes. The larger lengths (12, 16, 20, 24, 32, 48, 64 bytes) apply only to CAN FD (see <a href='can-fd.html'>CAN FD</a>).</li>
+<li><strong>Assuming the same number means the same message.</strong> An 11-bit identifier 0x123 and a 29-bit identifier 0x123 are different frames. The IDE bit tells receivers which format they are reading.</li>
+<li><strong>Expecting dominant ACK slots on transmit.</strong> The transmitter sends the ACK slot recessive. Only a receiver that accepted the frame drives it dominant. A recessive ACK slot after transmission means no node acknowledged the frame.</li>
+<li><strong>Putting the CRC or stuffing on the wrong bits.</strong> The CRC covers SOF through the data field, and the CRC field itself is part of the stuffed region. The CRC delimiter, ACK and EOF are not stuffed.</li>
+<li><strong>Reading the bit order as least significant first.</strong> The identifier and the data bytes are sent most significant bit first.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>How many bits does the standard arbitration field contain, and what are they?</summary>
+<p>12 bits: the 11-bit identifier followed by the RTR bit. The IDE bit is in the control field for a standard frame. In an extended frame the arbitration field is 32 bits (ID-A, SRR, IDE, ID-B and RTR).</p>
+</details>
+<details>
+<summary>Which bit tells a receiver whether a frame uses an 11-bit or a 29-bit identifier?</summary>
+<p>The IDE bit. It is dominant (0) for a standard frame and recessive (1) for an extended frame.</p>
+</details>
+<details>
+<summary>Why are the CRC delimiter, ACK field and EOF not stuffed?</summary>
+<p>They are fixed-form fields with known values. Stuffing applies only from SOF through the end of the CRC sequence, so receivers do not remove or check stuff bits in the trailer. The bits of the trailer are checked for their fixed values instead.</p>
+</details>
+<details>
+<summary>What is the worst-case length in bits of a standard frame with 4 data bytes, and how long is it at 250 kbit/s?</summary>
+<p>g + 8s = 34 + 32 = 66. Unstuffed length = 66 + 13 = 79 bits. Stuff bits = floor((66 - 1) / 4) = floor(65 / 4) = 16. Total = 79 + 16 = 95 bits. At 250 kbit/s one bit is 4 us, so 95 x 4 us = 380 us.</p>
+</details>
+<details>
+<summary>In the example frame (ID 0x123, DLC 2, data 0x12 0x34), what is the CRC value?</summary>
+<p>0x36B7, which is 011011010110111 in binary. It is computed over the 35 unstuffed bits from SOF through the data field, using the CRC-15 algorithm with polynomial 0x4599 and initial value 0. The 15 bits are sent most significant bit first.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the frame fields, bit order and stuffing rules.</li>
+<li>Bosch, CAN Specification Version 2.0, Part A (standard format) and Part B (extended format), 1991.</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", IEEE Real-Time Systems Symposium, 1994. Source of the worst-case frame length formula.</li>
+<li>Bosch, CAN FD Specification, version 1.0, 2012. Covers the CAN FD frame changes referred to in the pitfalls section.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

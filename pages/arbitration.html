@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>7. Arbitration | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>7. Arbitration</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain how the bus behaves as a wired AND, and why a dominant bit overrides a recessive bit.</li>
+<li>Describe how a node detects that it has lost arbitration, and what it does next.</li>
+<li>Trace a bit-by-bit arbitration between three nodes and identify the winner.</li>
+<li>Explain why a lower identifier has higher priority and why the winner's frame is not corrupted.</li>
+<li>Design an identifier allocation that gives the right priorities and avoids starving low-priority messages.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='wired-and'>Wired-AND bus logic</h2>
+<p>CAN nodes share one differential pair. The physical layer (see <a href='physical-layer.html'>physical layer</a>) lets any node drive the bus to a dominant level. A recessive level is what the bus shows when no node drives dominant. The result is a wired AND: the bus is 0 whenever at least one transmitter sends 0, and it is 1 only when every transmitter sends 1.</p>
+<p>Dominant is logic 0 and recessive is logic 1. For a node that is sending, the bus value equals its own bit only when no other node sends a different bit. If the node sends recessive but reads dominant back from the bus, another node is sending dominant at the same time.</p>
+<p>Every transmitting node reads back the bus while it transmits. This read-back is the mechanism behind arbitration. No node needs to know the other nodes exist.</p>
+</section>
+
+<section>
+<h2 id='how-arbitration-works'>How arbitration works</h2>
+<p>When the bus is idle, several nodes may start a frame at the same time. Each node transmits its frame from SOF. During the arbitration field (identifier and RTR, and SRR and IDE in an extended frame) each node compares every bit it sends with the bit it reads from the bus:</p>
+<ul>
+<li>If both bits are the same, the node continues.</li>
+<li>If the node sends recessive (1) and reads dominant (0), it has lost arbitration. It stops transmitting, becomes a receiver for the rest of the frame and tries again later.</li>
+<li>If the node sends dominant (0), it reads dominant, so it always continues. A dominant bit is never overwritten by a recessive bit.</li>
+</ul>
+<p>The node that keeps transmitting until the end of the arbitration field is the winner. Its frame is complete, so no data is lost and no retransmission is needed for the winner. The losing nodes do not generate an error, because losing arbitration is not a bit error. They simply wait for the bus to become idle again and then retransmit automatically.</p>
+<p>Arbitration is non-destructive. The bus carries exactly one frame's bits at each point, so the winner's frame goes through untouched.</p>
+</section>
+
+<section>
+<h2 id='why-lower-id-wins'>Why a lower identifier wins</h2>
+<p>Identifiers are transmitted most significant bit first. At the first bit where two identifiers differ, the one with a 0 sends dominant and the one with a 1 sends recessive. The dominant one wins that bit, because the bus shows 0. The recessive node loses. Because the most significant bits are compared first, the identifier with the smaller value wins. Bits after the first difference are never compared.</p>
+<p>The rule also applies to the RTR, SRR and IDE bits in the arbitration field. For example, a data frame (RTR 0) beats a remote frame (RTR 1) with the same identifier. A standard frame (dominant RTR and IDE position) beats an extended frame with the same 11-bit base identifier. Hedge: the exact bit positions for mixed formats are defined in ISO 11898-1.</p>
+</section>
+
+<section>
+<h2 id='worked-example'>Worked example: three nodes</h2>
+<p>Three nodes start transmitting at the same time with these identifiers:</p>
+<ul>
+<li>Node A: 0x123 (binary 001 0010 0011)</li>
+<li>Node B: 0x127 (binary 001 0010 0111)</li>
+<li>Node C: 0x3A0 (binary 011 1010 0000)</li>
+</ul>
+<p>All three use the standard 11-bit format, with RTR 0 for data frames. The table lists the identifier bits in transmit order, from ID10 to ID0.</p>
+</section>
+
+<section>
+<h2 id='bit-by-bit-table'>Bit-by-bit competition</h2>
+<table>
+<thead>
+<tr><th>Step</th><th>Bit</th><th>Node A (0x123)</th><th>Node B (0x127)</th><th>Node C (0x3A0)</th><th>Bus (wired AND)</th><th>What happens</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>ID10</td><td>0</td><td>0</td><td>0</td><td>0</td><td>All three send dominant. All continue.</td></tr>
+<tr><td>2</td><td>ID9</td><td>0</td><td>0</td><td>1</td><td>0</td><td>C sends recessive but reads dominant. C loses and becomes a receiver.</td></tr>
+<tr><td>3</td><td>ID8</td><td>1</td><td>1</td><td>out</td><td>1</td><td>A and B both send recessive. Both continue.</td></tr>
+<tr><td>4</td><td>ID7</td><td>0</td><td>0</td><td>out</td><td>0</td><td>Both send dominant.</td></tr>
+<tr><td>5</td><td>ID6</td><td>0</td><td>0</td><td>out</td><td>0</td><td>Both send dominant.</td></tr>
+<tr><td>6</td><td>ID5</td><td>1</td><td>1</td><td>out</td><td>1</td><td>Both send recessive.</td></tr>
+<tr><td>7</td><td>ID4</td><td>0</td><td>0</td><td>out</td><td>0</td><td>Both send dominant.</td></tr>
+<tr><td>8</td><td>ID3</td><td>0</td><td>0</td><td>out</td><td>0</td><td>Both send dominant.</td></tr>
+<tr><td>9</td><td>ID2</td><td>0</td><td>1</td><td>out</td><td>0</td><td>B sends recessive but reads dominant. B loses and becomes a receiver.</td></tr>
+<tr><td>10</td><td>ID1</td><td>1</td><td>out</td><td>out</td><td>1</td><td>A is the only transmitter left.</td></tr>
+<tr><td>11</td><td>ID0</td><td>1</td><td>out</td><td>out</td><td>1</td><td>A keeps transmitting. A wins.</td></tr>
+</tbody>
+</table>
+<p>"out" means the node has already lost arbitration and no longer drives the bus.</p>
+
+<div class='example'>
+<h3 id='example-three-node-result'>Example: outcome of the three-node contention</h3>
+<p>Step 1, the first difference between A and C is at ID9 (A sends 0, C sends 1). Dominant wins, so C loses at step 2.</p>
+<p>Step 2, the first difference between A and B is at ID2 (A sends 0, B sends 1). Dominant wins, so B loses at step 9.</p>
+<p>Step 3, A is the only node left. It sends all remaining bits (ID1, ID0, then RTR, IDE and r0 as shown in the frame format) and transmits its full frame.</p>
+<p>Result: node A (0x123) wins. Node B (0x127) loses at ID2 and waits. Node C (0x3A0) loses at ID9 and waits. Both losers retransmit after the winning frame and the following intermission. The 0x3A0 frame is the lowest priority of the three because its identifier is the largest.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-identifier-order'>Example: converting identifiers to priority order</h3>
+<p>Given the identifiers 0x3A0, 0x123 and 0x127, the lowest value is the highest priority. The order of decreasing priority is 0x123, then 0x127, then 0x3A0.</p>
+<p>Check: 0x123 = 291, 0x127 = 295, 0x3A0 = 928 in decimal. 291 is less than 295, and 295 is less than 928. The decimal order and the bit-by-bit result match.</p>
+</div>
+</section>
+
+<section>
+<h2 id='diagram'>Diagram: wired-AND bus</h2>
+<pre class='diagram'><code>Bus level (wired AND), one line per time step, three transmitters
+
+Bit      ID10 ID9 ID8 ID7 ID6 ID5 ID4 ID3 ID2 ID1 ID0
+Node A     0    0   1   0   0   1   0   0   0   1   1
+Node B     0    0   1   0   0   1   0   0   1   1   1
+Node C     0    1   1   1   0   1   0   0   0   0   0
+Bus        0    0   1   0   0   1   0   0   0   1   1
+
+Node C stops driving after ID9, and node B stops driving after ID2.
+Bus at ID1 and ID0 is driven by node A alone.
+
+Bus = AND of the bits that are still transmitting at each position.
+At ID9, node C sends 1 but the bus is 0, so C loses.
+At ID2, node B sends 1 but the bus is 0, so B loses.</code></pre>
+<p>Note: at ID2, node A sends 0, so the bus is 0 even though node B sends 1. The bus value shown for ID1 and ID0 comes from node A alone, because B and C have already stopped.</p>
+</section>
+
+<section>
+<h2 id='consequence-id-design'>Consequences for identifier design</h2>
+<p>Because the identifier sets priority, the identifier allocation is a design decision. Every message is a bus access. A message with a low identifier gets the bus first whenever it is pending at the same moment as higher-valued messages.</p>
+<ul>
+<li><strong>Assign priority deliberately.</strong> Give safety and control messages the lowest values. Give diagnostic or logging messages higher values. Many OEM and industry specifications define these ranges.</li>
+<li><strong>Keep the identifier space in mind.</strong> Standard frames have 2048 identifiers and extended frames have about 536 million. Each node transmitting a given identifier must be the only producer of that identifier, or the two frames collide and the bus behaviour is unpredictable.</li>
+<li><strong>Watch for starvation.</strong> If a high-priority node sends a message continuously, lower-priority nodes may wait a long time for the bus. A high-value identifier can be starved when many low-value messages are queued. Designers usually limit the rate of high-priority traffic and check worst-case response times, for example with the Tindell response-time analysis.</li>
+<li><strong>Do not rely on arbitration for timing.</strong> Arbitration decides the order when messages contend. It does not guarantee a maximum delay. A message that always loses has no bound unless the design limits the traffic of higher-priority messages.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li><strong>Thinking a lower identifier is a smaller frame.</strong> Arbitration order depends only on the identifier bits, not on the data length. A frame with a low identifier and 8 bytes still takes the same bus time as its length dictates.</li>
+<li><strong>Treating losing arbitration as an error.</strong> A losing node does not raise an error counter. The frame is retransmitted when the bus is free, and the error counters are used only for bit, stuff, CRC, form and ACK errors.</li>
+<li><strong>Using the same identifier on two nodes.</strong> Arbitration cannot separate two nodes that send the same identifier. If their data fields differ, one node sends recessive and reads dominant in the data field. That is a bit error, so an error frame is sent and both frames are discarded.</li>
+<li><strong>Assuming a high-priority message is always delivered quickly.</strong> Priority only applies at the arbitration point. A message in an interrupt-driven queue on the node can still wait for software.</li>
+<li><strong>Forgetting the extended format in the priority order.</strong> A standard frame with a given 11-bit base identifier wins against an extended frame that uses the same base, because it sends dominant RTR where the extended frame sends recessive SRR.</li>
+<li><strong>Believing that any node can see the exact time of the contention.</strong> Each node decides at its own sample point. Propagation delay on the bus can make the decision at slightly different times on each node, which is covered in bit timing.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Two nodes start a frame at the same time. Node X sends ID bit 1 (recessive) and node Y sends bit 0 (dominant). Who wins, and what does node X do?</summary>
+<p>Node Y wins. The bus shows dominant (0), so X reads a value different from the one it sends. X loses arbitration, stops transmitting and becomes a receiver for the rest of the frame. Losing arbitration is not an error, so X does not increase its error counter.</p>
+</details>
+<details>
+<summary>Three nodes have identifiers 0x0F0, 0x0F8 and 0x100. Which one wins?</summary>
+<p>0x0F0 wins. In binary, 0x0F0 is 000 1111 0000 and 0x0F8 is 000 1111 1000. They first differ at ID3, where 0x0F0 has 0 and 0x0F8 has 1. The bus shows 0 at ID3, so 0x0F8 loses. The 0x100 identifier (001 0000 0000) differs from the others at ID8, where it has 1 and the others have 0, so it loses at ID8 at the latest.</p>
+</details>
+<details>
+<summary>Why does the winning frame arrive intact even though other nodes were sending at the same time?</summary>
+<p>The bus is a wired AND, and the losing nodes stop driving their recessive bits as soon as they see dominant. Only the winner's bits remain on the bus after arbitration, so the winning frame is transmitted as one clean frame. Losers do not overwrite its bits.</p>
+</details>
+<details>
+<summary>A design has a safety message with identifier 0x7FF and a status message with identifier 0x010. Which is higher priority, and what is the risk?</summary>
+<p>The status message at 0x010 has higher priority, because its identifier is lower. If the safety message must win, its identifier is assigned backwards. Move it to a lower identifier. Also check that the status message cannot starve the safety message under peak load.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the arbitration procedure and the bit behaviour of the wired-AND bus.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991. Original description of identifier-based arbitration.</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", IEEE Real-Time Systems Symposium, 1994. Response-time analysis for fixed-priority CAN messages.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

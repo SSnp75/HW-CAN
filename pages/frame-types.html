@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>6. Frame types | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>6. Frame types</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Describe the structure of a data frame, a remote frame, an error frame and an overload frame.</li>
+<li>State when each frame type is used and which node sends it.</li>
+<li>Explain what a receiver does when it sees each frame type.</li>
+<li>Compare the bit lengths of a data frame and a remote frame with the same identifier.</li>
+<li>Explain why an error frame deliberately breaks the bit-stuffing rule.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Four frame types</h2>
+<p>CAN 2.0 defines four kinds of frame on the bus. Two of them carry application data or a request for data. The other two signal problems or a need for delay. All four share the same bus, the same bit timing and the same arbitration rules, but they differ in their fields and in how receivers react to them.</p>
+<table>
+<thead>
+<tr><th>Frame type</th><th>Sent by</th><th>Purpose</th><th>Carries data</th></tr>
+</thead>
+<tbody>
+<tr><td>Data frame</td><td>Any node with information to publish</td><td>Transfers a message</td><td>Yes, 0 to 8 bytes</td></tr>
+<tr><td>Remote frame</td><td>Any node that wants data from another node</td><td>Requests a data frame with the same identifier</td><td>No</td></tr>
+<tr><td>Error frame</td><td>Any node that detects an error</td><td>Tells all nodes to discard the current frame</td><td>No</td></tr>
+<tr><td>Overload frame</td><td>Any node that needs more time before the next frame</td><td>Adds an extra delay between frames</td><td>No</td></tr>
+</tbody>
+</table>
+</section>
+
+<section>
+<h2 id='data-frame'>Data frame</h2>
+<p>A data frame has the structure described in <a href='frame-formats.html'>frame formats</a>: SOF, arbitration field, control field, data field, CRC sequence, ACK field and EOF, followed by intermission. The RTR bit is dominant. The DLC gives the number of data bytes, and the data field is present.</p>
+<p><strong>When it is used:</strong> for every message that carries process values, status, commands or other payloads. Most traffic on a CAN bus is data frames.</p>
+<p><strong>What the receiver does:</strong></p>
+<ul>
+<li>Each node that is able to accept the frame checks the CRC. If the CRC matches and no other error is detected, the node drives the ACK slot dominant.</li>
+<li>The node that wants the message keeps the payload. Nodes that filter the identifier out ignore the data but still check the frame for errors.</li>
+<li>If a node detects an error, it sends an error frame in place of the acknowledgement. The transmitter then retransmits the frame automatically.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='remote-frame'>Remote frame</h2>
+<p>A remote frame has the same fields as a data frame except for the data field. The RTR bit is recessive (1). The DLC field carries the length that the requester expects in the response.</p>
+<p><strong>When it is used:</strong> when a node needs a value and wants the owner of that identifier to send it now, instead of waiting for the owner's periodic transmission. Remote frames are less common in newer designs. Many controllers and devices do not generate or respond to them, so check the device documentation before relying on them.</p>
+<p><strong>What the receiver does:</strong></p>
+<ul>
+<li>A node that owns the identifier can respond with a data frame that uses the same identifier. The response frame is a normal data frame, so it arbitrates in the usual way.</li>
+<li>Other nodes do not act on the request, but they still check the frame for errors and acknowledge it if it is valid.</li>
+<li>A remote frame with the same identifier as a data frame that another node sends at the same time loses arbitration, because RTR is recessive. The data frame wins, which is the usual way a remote request is answered.</li>
+</ul>
+<p>Behaviour when the response DLC differs from the requested DLC depends on the application and the standard version. Hedge: do not assume the responder will match the requested length.</p>
+</section>
+
+<section>
+<h2 id='error-frame'>Error frame</h2>
+<p>An error frame has two parts. The first part is the error flag, which is 6 bits long. The second part is the error delimiter, which is 8 recessive bits. The error flag is dominant (0) for an active error flag and recessive (1) for a passive error flag.</p>
+<ul>
+<li><strong>Active error flag:</strong> 6 dominant bits. Sent by a node in the error-active state after it detects an error. Other nodes see the violated bit pattern and send their own flags.</li>
+<li><strong>Passive error flag:</strong> 6 recessive bits. Sent by a node in the error-passive state. Because it is recessive, it cannot break a frame that another node is still sending, so the bus may stay busy with only the active flags visible.</li>
+<li><strong>Error delimiter:</strong> 8 recessive bits. Marks the end of the error frame and lets the bus return to normal.</li>
+</ul>
+<p>Flags from several nodes can overlap. The total length of an error frame therefore varies. A single node sends 14 bits (6 + 8). Overlapping flags can make the total up to 20 bits (hedge: check the exact limits in ISO 11898-1).</p>
+<p><strong>When it is used:</strong> when a node detects a bit error, stuff error, CRC error, form error or ACK error. Fault confinement and the error counters are explained in <a href='fault-confinement.html'>error handling and fault confinement</a>.</p>
+<p><strong>What the receiver does:</strong> a receiver that sees the error flag discards the frame it is receiving. It does not deliver that frame's payload to the application. The transmitter that sent the damaged frame retransmits it automatically once the bus is idle again.</p>
+<p>An error flag deliberately contains 6 identical dominant or recessive bits, which breaks the stuffing rule. Receivers use that violation to recognize the flag, so the flag is never stuffed.</p>
+</section>
+
+<section>
+<h2 id='overload-frame'>Overload frame</h2>
+<p>An overload frame is a way for a node to ask for extra time between two frames. It has an overload flag of 6 dominant bits, followed by an overload delimiter of recessive bits. Overload flags can be sent only during the intermission that follows a frame, or during the bus-idle time after an error or overload frame. They are not sent in the middle of a data frame.</p>
+<p><strong>When it is used:</strong> when a receiver is not ready to accept the next frame yet, for example because its buffers are full or because it is busy with internal work. It is less common in modern controllers, which usually handle buffering in hardware.</p>
+<p><strong>What the receiver does:</strong> all nodes see the overload flag and delay the start of the next data or remote frame. The receiver that asked for the delay does not lose any frame, because the overload frame does not destroy a frame on the bus.</p>
+<p>The exact delimiter length and the number of overload frames that a node may send in a row are set by ISO 11898-1. Hedge: check the standard before relying on specific counts.</p>
+</section>
+
+<section>
+<h2 id='structure-diagram'>Structure of each frame type</h2>
+<pre class='diagram'><code>Data frame (standard):
+| SOF | ID 11 | RTR=0 | IDE | r0 | DLC 4 | Data 0-64 | CRC 15 | del | ACK | del | EOF 7 | IFS 3 |
+  stuffed region ------------------------------------&gt;|  not stuffed trailer ----------------|
+
+Remote frame (standard):
+| SOF | ID 11 | RTR=1 | IDE | r0 | DLC 4 | CRC 15 | del | ACK | del | EOF 7 | IFS 3 |
+  (no data field; DLC is the requested length)
+
+Error frame:
+| error flag 6 bits (dominant, or recessive if passive) | error delimiter 8 bits (recessive) |
+  (may overlap with flags from other nodes; not stuffed)
+
+Overload frame:
+| overload flag 6 bits (dominant) | overload delimiter (recessive) |
+  (sent only in intermission or bus-idle time)</code></pre>
+</section>
+
+<section>
+<h2 id='worked-examples'>Worked examples</h2>
+<div class='example'>
+<h3 id='example-remote-length'>Example: remote frame versus data frame, same identifier</h3>
+<p>Both frames use identifier 0x123 in the standard format. The data frame carries 8 bytes. The remote frame has no data field. Use the formula from the facts sheet, C = g + 8s + 13 + floor((g + 8s - 1) / 4), with g = 34.</p>
+<p>Step 1, data frame, s = 8. g + 8s = 34 + 64 = 98. Unstuffed length = 98 + 13 = 111 bits. Stuff bits = floor(97 / 4) = 24. Total C = 135 bits.</p>
+<p>Step 2, remote frame, s = 0. g + 8s = 34. Unstuffed length = 34 + 13 = 47 bits. Stuff bits = floor(33 / 4) = 8. Total C = 55 bits.</p>
+<p>Step 3, duration at 500 kbit/s, one bit is 2 us. Data frame: 135 x 2 us = 270 us. Remote frame: 55 x 2 us = 110 us.</p>
+<p>Result: the remote frame is 55 bits, or 110 us. It is 80 bits shorter than the worst-case 8-byte data frame. A request does not replace the response. If the owner answers, the bus carries the 55-bit remote frame and then a separate data frame, so the exchange is longer than the data frame alone.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-error-frame-time'>Example: time taken by an error frame</h3>
+<p>Step 1, one node sends the active error flag and the delimiter: 6 + 8 = 14 bits.</p>
+<p>Step 2, at 500 kbit/s, one bit is 2 us. Duration = 14 x 2 us = 28 us.</p>
+<p>Step 3, if flags from other nodes overlap, the total can reach about 20 bits, or 40 us at 500 kbit/s. Hedge: the exact maximum depends on the error-state combination and on ISO 11898-1.</p>
+<p>Result: an error frame uses 14 to about 20 bits, or 28 to about 40 us at 500 kbit/s, before the retransmission begins.</p>
+</div>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li><strong>Assuming a remote frame returns data by itself.</strong> A remote frame is only a request. The owning node must produce a data frame, and if no node does, the requester gets nothing.</li>
+<li><strong>Using the DLC of a remote frame as the length of the response.</strong> The DLC is the requested length. The actual response carries whatever length the responder sends in its own data frame.</li>
+<li><strong>Treating an error frame as a normal message.</strong> A receiver discards the frame that it was receiving. The payload should not reach the application, and the application should not treat the flagged frame as valid.</li>
+<li><strong>Ignoring that overlapping error flags can extend the bus busy time.</strong> Bus load calculations that assume a fixed error frame length can underestimate the impact of a fault on a busy network.</li>
+<li><strong>Expecting an overload frame to fix a slow receiver permanently.</strong> It delays the next frame only. A receiver that is always behind needs more buffering or a different design.</li>
+<li><strong>Confusing the error delimiter with the CRC delimiter.</strong> The CRC delimiter is a single recessive bit inside a normal data frame. The error delimiter is part of an error frame and is 8 bits long.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What is the difference between a data frame and a remote frame in the RTR bit, and what does that mean for arbitration?</summary>
+<p>A data frame sends RTR dominant (0). A remote frame sends RTR recessive (1). When a data frame and a remote frame with the same identifier contend for the bus, the data frame wins, because it sends dominant at the RTR position.</p>
+</details>
+<details>
+<summary>Why does an error flag break the bit-stuffing rule on purpose?</summary>
+<p>An active error flag is 6 identical dominant bits. Stuffing would insert a recessive bit after every five identical bits, so a stuffed flag could not be recognized as a violation. Breaking the rule on purpose lets every receiver see a pattern that cannot occur in a valid frame.</p>
+</details>
+<details>
+<summary>A node sends a passive error flag. What effect does it have on the other nodes?</summary>
+<p>A passive error flag is 6 recessive bits. It does not force a dominant level on the bus, so by itself it cannot destroy a frame that another node is transmitting. Other nodes notice the error through their own checks or through the dominant bits of active error flags sent by other nodes.</p>
+</details>
+<details>
+<summary>An overload frame is sent during the intermission after a data frame. What happens to the next data frame?</summary>
+<p>All nodes see the overload flag and delay the start of the next data or remote frame. The frame that was just completed is not destroyed, and the sender of the next frame waits until the overload condition clears.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the four frame types, their fields and the error and overload procedures.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991. Original description of data, remote, error and overload frames.</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", IEEE Real-Time Systems Symposium, 1994. Source of the worst-case length formula used in the examples.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

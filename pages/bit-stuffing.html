@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>8. Bit stuffing | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>8. Bit stuffing</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>State the bit-stuffing rule and apply it to a bit string by hand.</li>
+<li>Explain why CAN uses bit stuffing, given that it has no separate clock line.</li>
+<li>Identify the fields where stuffing applies and the fields where it does not.</li>
+<li>Detect a stuff error from six identical consecutive bits, and explain the receiver's response.</li>
+<li>Calculate the worst-case number of stuff bits and the worst-case frame length in bits and microseconds.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='rule'>The stuffing rule</h2>
+<p>CAN uses non-return-to-zero (NRZ) coding. A bit keeps its level for its whole bit time, so a long run of identical bits gives no edges for a receiver to synchronize to. Bit stuffing limits such runs.</p>
+<p>The rule is: after five consecutive bits of the same value, the transmitter inserts one bit of the opposite value. This inserted bit is a stuff bit. The stuff bit starts a new run, so it counts toward the next run of identical bits. If the next five bits after a stuff bit are also identical, another stuff bit is inserted.</p>
+<p>Receivers apply the rule in reverse. After five identical bits, a receiver removes the next bit, because it is a stuff bit. The removed bit is not passed to the frame decoder.</p>
+</section>
+
+<section>
+<h2 id='stuffed-fields'>Fields that are stuffed and fields that are not</h2>
+<p>Stuffing applies from SOF through the end of the CRC sequence. This region is called the stuffed region. Its unstuffed size is 34 bits plus the data field for a standard frame (SOF, identifier, RTR, IDE, r0, DLC and CRC), and 54 bits plus the data field for an extended frame.</p>
+<p>The fixed-form trailer is not stuffed:</p>
+<ul>
+<li>CRC delimiter (1 bit)</li>
+<li>ACK slot (1 bit)</li>
+<li>ACK delimiter (1 bit)</li>
+<li>End of frame (7 bits)</li>
+<li>Intermission (3 bits)</li>
+</ul>
+<p>These fields have fixed values, so receivers check them directly and do not remove stuff bits. Error frames and overload frames also break the stuffing rule on purpose (see <a href='frame-types.html'>frame types</a>).</p>
+</section>
+
+<section>
+<h2 id='stuff-error'>Stuff error detection</h2>
+<p>In the stuffed region, a valid transmission never contains six identical consecutive bits. A stuff bit always breaks a run of five, so the sixth identical bit in a row can only come from an error on the bus.</p>
+<p>When a receiver sees six identical bits in the stuffed region, it records a stuff error. It then sends an error flag, so the frame is discarded and retransmitted. This check catches single-bit errors that flip a bit inside a run, and many multi-bit errors.</p>
+<p>Stuff errors and CRC errors are separate checks. The CRC check catches errors that stuffing does not catch, such as a flipped bit that does not create six identical bits. Both checks are needed.</p>
+</section>
+
+<section>
+<h2 id='worked-example-string'>Worked example: stuffing a bit string</h2>
+<p>The table shows the rule applied to the input string 1 1 1 1 1 0 0 0 0 0 1 0 1 0 (14 bits). Stuff bits are marked in brackets in the output.</p>
+<table>
+<thead>
+<tr><th>Input bit</th><th>Run before this bit</th><th>Action</th><th>Output so far</th></tr>
+</thead>
+<tbody>
+<tr><td>1 (1st)</td><td>starts run of 1s</td><td>send</td><td>1</td></tr>
+<tr><td>1 (2nd)</td><td>run of 1s, length 2</td><td>send</td><td>11</td></tr>
+<tr><td>1 (3rd)</td><td>run of 1s, length 3</td><td>send</td><td>111</td></tr>
+<tr><td>1 (4th)</td><td>run of 1s, length 4</td><td>send</td><td>1111</td></tr>
+<tr><td>1 (5th)</td><td>run of 1s, length 5</td><td>send, then insert stuff bit</td><td>11111[0]</td></tr>
+<tr><td>0 (6th)</td><td>run of 0s, length 2 (the stuff bit is the first 0)</td><td>send</td><td>11111[0]0</td></tr>
+<tr><td>0 (7th)</td><td>run of 0s, length 3</td><td>send</td><td>11111[0]00</td></tr>
+<tr><td>0 (8th)</td><td>run of 0s, length 4</td><td>send</td><td>11111[0]000</td></tr>
+<tr><td>0 (9th)</td><td>run of 0s, length 5</td><td>send, then insert stuff bit</td><td>11111[0]0000[1]</td></tr>
+<tr><td>0 (10th)</td><td>stuff bit 1 starts a new run, so this 0 starts a run of length 1</td><td>send</td><td>11111[0]0000[1]0</td></tr>
+<tr><td>1 (11th)</td><td>run of 1s, length 1</td><td>send</td><td>11111[0]0000[1]01</td></tr>
+<tr><td>0 (12th)</td><td>run of 0s, length 1</td><td>send</td><td>11111[0]0000[1]010</td></tr>
+<tr><td>1 (13th)</td><td>run of 1s, length 1</td><td>send</td><td>11111[0]0000[1]0101</td></tr>
+<tr><td>0 (14th)</td><td>run of 0s, length 1</td><td>send</td><td>11111[0]0000[1]01010</td></tr>
+</tbody>
+</table>
+
+<div class='example'>
+<h3 id='example-string-count'>Example: count the stuff bits in the string</h3>
+<p>Step 1, input length: 14 bits.</p>
+<p>Step 2, stuff bits inserted: 2 (one after the fifth 1, one after the fifth 0 of the zero run).</p>
+<p>Step 3, transmitted length: 14 + 2 = 16 bits.</p>
+<p>Step 4, the receiver removes the two stuff bits and recovers the original 14 bits. The 10th input bit is a 0 that follows the stuff 1, so it starts a new run and needs no extra stuff bit.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-stuff-error'>Example: six identical bits in the stuffed region</h3>
+<p>A receiver reads the bit sequence 1 1 1 1 1 1 inside a frame's arbitration field.</p>
+<p>Step 1, the first five 1s form a run. A valid transmitter would have inserted a 0 after them.</p>
+<p>Step 2, the sixth 1 arrives where the stuff bit should be. This is six identical bits in a row, which is a stuff error.</p>
+<p>Result: the receiver sends an error flag and discards the frame. The transmitter retransmits it.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-real-frame'>Example: stuffing the real frame from the frame formats page</h3>
+<p>The frame has ID 0x123, DLC 2 and data 0x12 0x34. The unstuffed bits from SOF through the CRC are 50 bits:</p>
+<pre><code>unstuffed: 0 00100100011 000 0010 0001001000110100 011011010110111</code></pre>
+<p>Step 1, the bits RTR, IDE, r0, DLC3 and DLC2 are five consecutive 0s (bits 13 to 17). A stuff bit 1 is inserted after bit 17.</p>
+<p>Step 2, scanning the rest of the string finds no other run of five identical bits. The longest run after the stuff bit is four 0s (DLC0 and the first three bits of data byte 0), so no further stuff bit is needed.</p>
+<p>Step 3, the stuffed string is 51 bits:</p>
+<pre><code>stuffed: 00010010001100000[1]100001001000110100011011010110111</code></pre>
+<p>Result: one stuff bit. The frame is 51 bits from SOF through CRC, plus 13 trailing bits, for 64 bits on the wire.</p>
+</div>
+</section>
+
+<section>
+<h2 id='worst-case'>Effect on the worst-case frame length</h2>
+<p>Stuff bits make the frame longer, and the length varies with the data. The worst case is the longest possible frame for a given data length. The formula from Tindell, Hansson and Wellings (1994), as used in the facts sheet for this site, is:</p>
+<p>C = g + 8s + 13 + floor((g + 8s - 1) / 4) bits</p>
+<p>g + 8s is the size of the stuffable region, and the floor term is the worst-case number of stuff bits. The term 13 is the fixed trailer and intermission. After a stuff bit starts a run, four more identical bits create the next five-bit run. The densest pattern the rule allows is therefore one stuff bit per four bits, starting after the first five bits, which gives floor((n - 1) / 4) stuff bits for an n-bit stuffed region.</p>
+
+<div class='example'>
+<h3 id='example-worst-case-standard'>Example: worst-case standard frame with 8 data bytes</h3>
+<p>Step 1, stuffable region: g + 8s = 34 + 64 = 98 bits.</p>
+<p>Step 2, worst-case stuff bits: floor((98 - 1) / 4) = floor(97 / 4) = 24.</p>
+<p>Step 3, trailer and intermission: 13 bits.</p>
+<p>Step 4, total: C = 98 + 24 + 13 = 135 bits.</p>
+<p>Step 5, duration at 500 kbit/s: one bit is 2 us, so 135 x 2 us = 270 us.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-worst-case-extended'>Example: worst-case extended frame with 8 data bytes</h3>
+<p>Step 1, stuffable region: g + 8s = 54 + 64 = 118 bits.</p>
+<p>Step 2, worst-case stuff bits: floor((118 - 1) / 4) = floor(117 / 4) = 29.</p>
+<p>Step 3, total: C = 118 + 29 + 13 = 160 bits.</p>
+<p>Step 4, duration at 500 kbit/s: 160 x 2 us = 320 us.</p>
+<p>Result: stuffing adds up to 24 bits to a standard 8-byte frame and up to 29 bits to an extended 8-byte frame. These are worst-case figures. A frame with few runs of identical bits can be shorter.</p>
+</div>
+</section>
+
+<section>
+<h2 id='diagram'>Diagram: stuffed transmission</h2>
+<pre class='diagram'><code>Input bits:    1 1 1 1 1 0 0 0 0 0 1 0 1 0
+Stuffed out:   1 1 1 1 1 [0] 0 0 0 0 [1] 0 1 0 1 0
+
+Rule: after five identical bits, insert one opposite bit.
+The first [0] follows the first five 1s. The [1] follows the five 0s
+(the inserted 0 plus four input 0s).
+
+Stuff error:   1 1 1 1 1 1   the sixth identical bit is an error, not a stuff bit
+
+Frame region:  SOF ........ CRC sequence   (stuffed)
+               CRC delim, ACK, ACK delim, EOF, intermission   (not stuffed)</code></pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li><strong>Counting the stuff bit as part of the previous run.</strong> The stuff bit starts a new run. After 1 1 1 1 1 0, the 0 is the first bit of a new run of 0s, not a continuation of the 1s.</li>
+<li><strong>Stuffing the trailer.</strong> The CRC delimiter, ACK, ACK delimiter, EOF and intermission are not stuffed. Stuffing them in a bit-level model gives the wrong frame length and the wrong error behaviour.</li>
+<li><strong>Forgetting stuff bits in bus-load and response-time calculations.</strong> The unstuffed length is the minimum. The worst-case stuffed length should be used for timing guarantees.</li>
+<li><strong>Treating a stuff error as a CRC error.</strong> They are separate checks. A stuff error is detected from six identical bits, and a CRC error is detected from the CRC comparison. A frame can have one error and not the other.</li>
+<li><strong>Stuffing the error and overload flags.</strong> Error and overload flags break the stuffing rule on purpose. Receivers recognize them because they contain six identical bits.</li>
+<li><strong>Using the 135-bit figure for every frame.</strong> That number is the worst case for an 8-byte standard frame. Most real frames are shorter. Use the actual data length and the worst-case bound for each frame.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Stuff the bit string 0 0 0 0 0 0 1 1 (apply the rule from the start of the string).</summary>
+<p>0 0 0 0 0 [1] 0 1 1. The first five 0s form a run, so a 1 is inserted. The sixth input 0 then starts a new run of 0s. Because that run has length 1, no further stuff bit is needed before the 1s.</p>
+</details>
+<details>
+<summary>Why is stuffing needed on a bus with no separate clock line?</summary>
+<p>CAN uses NRZ coding, so a receiver must find the bit boundaries from the edges in the data itself. A long run of identical bits has no edges, so the receiver's clock can drift. The inserted opposite bit guarantees an edge at least every five bit times, which lets receivers resynchronize.</p>
+</details>
+<details>
+<summary>A receiver sees 1 1 1 1 1 1 in the data field of a standard frame. What does it do?</summary>
+<p>The data field is in the stuffed region, so six identical bits there are a stuff error. The receiver sends an error flag and discards the frame. The transmitter retransmits it after the bus becomes idle.</p>
+</details>
+<details>
+<summary>What is the worst-case length of a standard frame with 1 data byte, at 1 Mbit/s?</summary>
+<p>g + 8s = 34 + 8 = 42 bits. Trailer and intermission: 13 bits. Worst-case stuff bits: floor((42 - 1) / 4) = floor(41 / 4) = 10. Total: C = 42 + 10 + 13 = 65 bits. At 1 Mbit/s, one bit is 1 us, so the frame is 65 us long.</p>
+</details>
+<details>
+<summary>In the example frame (ID 0x123, DLC 2, data 0x12 0x34), where is the single stuff bit and why?</summary>
+<p>After bit 17, the DLC2 bit. Bits 13 to 17 (RTR, IDE, r0, DLC3 and DLC2) are five consecutive 0s, so a 1 is inserted before DLC1.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the bit-stuffing rule, the stuffed region and the stuff error.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991. Original description of the stuffing rule and the frame structure.</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", IEEE Real-Time Systems Symposium, 1994. Source of the worst-case stuffed length formula.</li>
+</ul>
+</section>
+
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>
