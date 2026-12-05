@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>21. Debugging and troubleshooting | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>21. Debugging and troubleshooting</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Use the error counters (TEC and REC) to tell whether a node is error-active, error-passive or bus-off.</li>
+<li>Calculate how many failed transmissions move a node to error-passive or bus-off.</li>
+<li>Separate faults that come from the physical layer from faults that come from bit timing or software.</li>
+<li>Follow a fault-finding sequence that starts with the bus and ends with the node.</li>
+<li>Read an error frame and a bus-off event from a log, and say what each one means.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='fault-sequence'>A fault-finding sequence</h2>
+<p>Most CAN faults show up as the same symptom: frames are missing, a node stops, or the log fills with error frames. The cause can be on the bus, in the bit timing, or in one node. Work from the physical layer upward, because a bus problem can look like a software bug.</p>
+<ol>
+<li><strong>Power and wiring.</strong> Check the supply, the connector pins and the CANH and CANL wires. Look for a short or an open wire.</li>
+<li><strong>Termination.</strong> Measure the resistance with the bus unpowered. Expect about 60 ohm with two terminators (see the tools page).</li>
+<li><strong>Bit rate.</strong> Confirm that every node uses the same nominal bit rate and sample point.</li>
+<li><strong>Single node.</strong> Disconnect the other nodes and test one node alone. If it still fails, the fault is in that node.</li>
+<li><strong>Error counters and log.</strong> Read the TEC and REC of each node and the error frames in the log.</li>
+</ol>
+</section>
+
+<section>
+<h2 id='error-counters'>Error counters and node states</h2>
+<p>Each CAN controller keeps two counters. The transmit error counter (TEC) rises when the node sends a frame that fails. The receive error counter (REC) rises when the node detects an error in a frame it receives. Both counters also fall after successful operation, which lets a node recover from a few isolated errors.</p>
+<table>
+<thead><tr><th>Event</th><th>Change in TEC</th><th>Change in REC</th></tr></thead>
+<tbody>
+<tr><td>Transmit error</td><td>+8</td><td>no change</td></tr>
+<tr><td>Receive error</td><td>no change</td><td>+1</td></tr>
+<tr><td>Successful transmission</td><td>-1</td><td>no change</td></tr>
+<tr><td>Successful reception</td><td>no change</td><td>-1</td></tr>
+</tbody>
+</table>
+<p>The counter values set the node state:</p>
+<ul>
+<li><strong>Error-active:</strong> both counters at or below 127. The node sends active error flags, which are 6 dominant bits.</li>
+<li><strong>Error-passive:</strong> TEC or REC above 127. The node sends passive error flags, which are 6 recessive bits, so it cannot pull the bus dominant when it detects an error.</li>
+<li><strong>Bus-off:</strong> TEC above 255. The node stops transmitting. It returns to operation only after the recovery rule in ISO 11898-1 is met (exact rules: check the standard).</li>
+</ul>
+<p>The exact recovery and reset rules, and the handling of REC above 127, are defined in ISO 11898-1. Check the controller reference manual for the register names and how the software sees these states.</p>
+
+<div class='example'>
+<h3 id='example-bus-off'>Worked example: failed transmissions to bus-off</h3>
+<p>Given: a node starts with TEC = 0 and REC = 0. Every transmission it attempts fails. No successful frame occurs in between.</p>
+<ol>
+<li>Each failed transmission adds 8 to TEC. After n failures, TEC = 8 x n.</li>
+<li>Error-passive needs TEC above 127. TEC = 8 x 16 = 128 after 16 failures, so the node becomes error-passive at the 16th failure.</li>
+<li>Bus-off needs TEC above 255. TEC = 8 x 32 = 256 after 32 failures, so the node goes bus-off at the 32nd failure.</li>
+</ol>
+<p>Result: 16 failed transmissions make the node error-passive, and 32 make it bus-off. A single successful transmission subtracts 1 from TEC, so an intermittent fault that succeeds often never reaches bus-off.</p>
+</div>
+
+<h3 id='error-frame'>Error frames in a log</h3>
+<p>An error frame is an error flag followed by an error delimiter. Its flag is 6 dominant bits for an active node, which breaks the stuffing rule on purpose, so every node sees it as an error. A log that shows many error frames points to a physical problem, a bit timing mismatch or a node that cannot agree on the frame. A log with a single error frame during heavy traffic can be normal, because a transient disturbance is possible.</p>
+
+<h2 id='lone-node'>Why a lone node goes bus-off</h2>
+<p>A node that transmits on a bus with no other node gets no acknowledge. The ACK slot stays recessive, and the transmitter treats that as an error. Each frame therefore adds 8 to TEC. A node on its own on the bus reaches bus-off after 32 attempts, which is a common bench result. The fix is to connect a second node or a listen-only tool that sends an acknowledge. Do not assume the first node is faulty until the other nodes are present.</p>
+
+<h2 id='diagram-states'>Diagram: node states</h2>
+<pre class='diagram'>
+              TEC or REC above 127           TEC above 255
+ Error-active -----------------------&gt; Error-passive ------------&gt; Bus-off
+      ^                                    |                         |
+      |                                    | counters fall          | recovery rule
+      +------------------------------------+ (below 128)             | (ISO 11898-1)
+      |                                                              |
+      +--------------------------------------------------------------+
+</pre>
+<p>The diagram shows the usual path. Arrows back toward error-active depend on the recovery rules, so check the standard for the exact conditions.</p>
+</section>
+
+<section>
+<h2 id='log-reading'>Reading a log line</h2>
+<p>A typical bus analyser shows one line per frame or error. The fields are the time, the identifier, the DLC, the data bytes and a status. An error line usually names the error type: bit error, stuff error, CRC error, form error or acknowledge error. Each type points to a different cause.</p>
+<ul>
+<li><strong>Bit error:</strong> a node sent a value and read back a different value on the bus. Look for a short, a second transmitter or a noisy wire.</li>
+<li><strong>Stuff error:</strong> six identical bits appeared in the stuffed region. Look for a damaged frame or a node that stuffs incorrectly.</li>
+<li><strong>CRC error:</strong> the received CRC does not match the frame. Look for corruption on the wire or a CRC mismatch between nodes.</li>
+<li><strong>Form error:</strong> a fixed-format field, such as the CRC delimiter or EOF, had the wrong value. Look for a timing problem or a controller set to a different frame format.</li>
+<li><strong>Acknowledge error:</strong> no node sent a dominant bit in the ACK slot. Look for a lone node or a node that is not receiving.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Blaming software when the cause is termination or the bit rate. Check the bus first.</li>
+<li>Reading an acknowledge error on a lone node as a broken controller. The node needs another node to acknowledge its frames.</li>
+<li>Resetting a bus-off node and expecting it to stay healthy. If the fault remains, the node returns to bus-off.</li>
+<li>Using a single log entry to decide the cause. Compare several errors and their timestamps.</li>
+<li>Setting a different sample point on one node. Arbitration and data then fail in ways that look random.</li>
+<li>Ignoring the counters after the fault clears. A node with a high TEC is close to bus-off, even if the bus looks normal now.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>A node has TEC = 120 and fails one transmission. What is its state?</summary>
+<p>TEC = 120 + 8 = 128. That is above 127, so the node is error-passive.</p>
+</details>
+<details>
+<summary>How many consecutive failed transmissions does a node need to reach bus-off from zero?</summary>
+<p>32 failures. TEC = 8 x 32 = 256, which is above 255.</p>
+</details>
+<details>
+<summary>Why does a lone node on the bus fail with acknowledge errors?</summary>
+<p>No other node sends a dominant bit in the ACK slot, so the transmitter sees no acknowledge and records an error for every frame.</p>
+</details>
+<details>
+<summary>Which error type points to a node that reads back a different value from the one it sent?</summary>
+<p>A bit error. The transmitter sees a dominant or recessive value on the bus that it did not drive.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles, Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the error frames, counter rules and bus-off behaviour.</li>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, 1991. Original description of the error handling.</li>
+<li>Controller reference manuals for the CAN controller in use. Register names and state reporting differ by device.</li>
+</ul>
+<p>Related pages: <a href='fault-confinement.html'>error handling and fault confinement</a>, <a href='error-detection.html'>error detection and CRC-15</a>, <a href='physical-layer.html'>physical layer</a>, <a href='tools-hardware.html'>tools and hardware</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

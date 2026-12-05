@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>19. Message design and DBC | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>19. Message design and DBC</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Read the main keywords of a DBC file (VERSION, NS_, BS_, BU_, BO_, SG_, CM_, VAL_, BA_) and what each one defines.</li>
+<li>Decode Intel (little-endian) and Motorola (big-endian) signals using the DBC bit numbering, with worked examples.</li>
+<li>Convert raw values to physical values with factor and offset.</li>
+<li>Decode signed signals using two's complement.</li>
+<li>Describe multiplexed signals (M and m) and how the receiver chooses which fields to read.</li>
+<li>Set a cycle time and a timeout for message monitoring.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='dbc-syntax'>DBC file syntax</h2>
+<p>A DBC file is a text file that describes the messages and signals on a CAN bus. Tools such as Vector CANdb++, cantools and many analysis programs read it. The keywords below are the most common ones.</p>
+<table>
+<thead><tr><th>Keyword</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>VERSION</td><td>Version string for the database file</td></tr>
+<tr><td>NS_</td><td>List of extended keywords the file uses (often empty)</td></tr>
+<tr><td>BS_</td><td>Bus settings (often empty for basic files)</td></tr>
+<tr><td>BU_</td><td>List of nodes (ECUs) on the bus</td></tr>
+<tr><td>BO_</td><td>Message: identifier, name, length in bytes, sending node</td></tr>
+<tr><td>SG_</td><td>Signal: name, bit position, length, byte order, sign, scaling, range, unit, receivers</td></tr>
+<tr><td>CM_</td><td>Comment for a message, signal or node</td></tr>
+<tr><td>VAL_</td><td>Value table: text labels for raw values</td></tr>
+<tr><td>BA_</td><td>Attribute value, such as cycle time (requires a BA_DEF_ definition)</td></tr>
+</tbody>
+</table>
+
+<h3 id='example-dbc'>Example file</h3>
+<p>The example below defines one engine message, EngineData, with ID 256 (0x100), 8 bytes, sent by node ECM and used by BCM.</p>
+<pre><code>VERSION "1.0"
+
+NS_ :
+
+BS_:
+
+BU_: ECM BCM
+
+BO_ 256 EngineData: 8 ECM
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" BCM
+ SG_ ThrottlePos : 16|8@1+ (0.5,0) [0|127.5] "%" BCM
+ SG_ CoolantTemp : 24|8@1+ (1,-40) [-40|215] "degC" BCM
+ SG_ TorqueTrim : 32|8@1- (1,0) [-128|127] "Nm" BCM
+ SG_ GearPos : 40|4@1+ (1,0) [0|15] "" BCM
+ SG_ EngineRunning : 44|1@1+ (1,0) [0|1] "" BCM
+
+BO_ 512 DiagPage: 8 ECM
+ SG_ PageSel M : 0|8@1+ (1,0) [0|255] "" BCM
+ SG_ PressureKpa m0 : 8|16@1+ (0.1,0) [0|6553.5] "kPa" BCM
+ SG_ BattVolt m1 : 8|16@1+ (0.01,0) [0|655.35] "V" BCM
+
+CM_ BO_ 256 "Engine data broadcast by the engine control module";
+CM_ SG_ 256 EngineSpeed "Crankshaft speed";
+
+VAL_ 256 EngineRunning 0 "No" 1 "Yes" ;
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_DEF_ "GenMsgCycleTime" 0;
+BA_ "GenMsgCycleTime" BO_ 256 10;
+</code></pre>
+
+<h3 id='sg-line'>Anatomy of an SG_ line</h3>
+<p>Take the line <code>SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16383.75] "rpm" BCM</code>:</p>
+<ul>
+<li><code>EngineSpeed</code>: signal name.</li>
+<li><code>0|16</code>: start bit 0, length 16 bits.</li>
+<li><code>@1</code>: Intel byte order (little-endian). <code>@0</code> is Motorola (big-endian).</li>
+<li><code>+</code>: unsigned. <code>-</code> means signed.</li>
+<li><code>(0.25,0)</code>: factor and offset.</li>
+<li><code>[0|16383.75]</code>: minimum and maximum physical value.</li>
+<li><code>"rpm"</code>: unit. <code>BCM</code>: receiver node.</li>
+</ul>
+
+<h2 id='byte-order'>Signal packing: Intel and Motorola</h2>
+<p>The 8-byte payload has 64 bits. Byte 0 is the first byte on the wire, and bit 0 is its least significant bit. A signal occupies a set of these bits, and the DBC byte order flag says how to read them.</p>
+<h3 id='intel'>Intel (little-endian, @1)</h3>
+<p>The start bit is the least significant bit of the signal. Bits are counted upward in the payload, from byte 0 bit 0 to byte 7 bit 7, so a signal that crosses a byte boundary continues in the next byte at bit 0. The value is read as a little-endian integer: the lowest byte carries the lowest bits.</p>
+<h3 id='motorola'>Motorola (big-endian, @0)</h3>
+<p>In the Vector DBC convention, the start bit is the most significant bit of the signal. Bits are counted downward within a byte, from bit 7 to bit 0, and then continue at bit 7 of the next byte. This is the sawtooth numbering. Motorola signals read like a big-endian number: the first byte holds the highest bits.</p>
+
+<pre class='diagram'>
+Intel start 4, length 12 (payload bytes 0 and 1):
+byte 0:  b7 b6 b5 b4 | b3 b2 b1 b0      signal bits 0..3 come from b4..b7
+byte 1:  b7 b6 b5 b4 b3 b2 b1 b0        signal bits 4..11 come from byte1 b0..b7
+
+Motorola start 7, length 16 (payload bytes 0 and 1, MSB first):
+byte 0:  7  6  5  4  3  2  1  0          start = bit 7 of byte 0
+byte 1:  7  6  5  4  3  2  1  0          then continues to bit 0 of byte 1
+</pre>
+
+<div class='example'>
+<h3 id='worked-intel'>Worked example: Intel signal crossing a byte boundary</h3>
+<p>Signal: start bit 4, length 12, Intel. Payload bytes: byte 0 = 0xA5, byte 1 = 0x3C.</p>
+<p>Step 1: the 16 bits of bytes 0 and 1, read as a little-endian integer: 0x3CA5.</p>
+<p>Step 2: shift right by the start bit: 0x3CA5 &gt;&gt; 4 = 0x3CA.</p>
+<p>Step 3: mask to 12 bits: 0x3CA AND 0xFFF = 0x3CA.</p>
+<p>Result: raw value 0x3CA = 970 (decimal). Check: the low 4 bits of 0xA5 are 0x5, which are not part of the signal. The signal uses the high nibble of byte 0 (0xA) and all of byte 1 (0x3C), so the raw value is 0x3C shifted left 4 bits, plus 0xA, which is 0x3CA.</p>
+</div>
+
+<div class='example'>
+<h3 id='worked-motorola'>Worked example: Motorola signal crossing a nibble</h3>
+<p>Signal: start bit 3, length 8, Motorola. Payload bytes: byte 0 = 0x0A, byte 1 = 0xC0.</p>
+<p>Step 1: the signal starts at bit 3 of byte 0 and takes 4 bits from byte 0 (bits 3 to 0). Those bits are 1010 (0xA), which become the upper 4 bits of the signal.</p>
+<p>Step 2: the remaining 4 bits come from byte 1 bits 7 to 4. Those bits are 1100 (0xC), which become the lower 4 bits.</p>
+<p>Result: raw value = 0xAC = 172 (decimal). Length check: 4 + 4 = 8 bits, as the DBC length requires.</p>
+</div>
+
+<h2 id='scaling'>Scaling and offset</h2>
+<p>The raw integer is converted to a physical value with the formula:</p>
+<pre><code>physical = raw x factor + offset</code></pre>
+<p>Factor and offset are written as (factor,offset) in the SG_ line. The result has the unit given in the same line. The raw value is what the ECU sends. Scaling is chosen so that the raw range covers the needed physical range with the required resolution.</p>
+
+<div class='example'>
+<h3 id='worked-scaling'>Worked example: engine speed and coolant temperature</h3>
+<p>Engine speed: factor 0.25, offset 0. Raw bytes (little-endian, bytes 0 and 1): 0x40 0x1F, so raw = 0x1F40 = 8000.</p>
+<p>Formula: physical = 8000 x 0.25 + 0 = 2000 rpm.</p>
+<p>Coolant temperature: factor 1, offset -40. Raw byte 0x6E = 110.</p>
+<p>Formula: physical = 110 x 1 + (-40) = 70 degC.</p>
+<p>Check: the range of EngineSpeed is 0 to 16383.75 rpm, which is the raw range 0 to 65535 times 0.25.</p>
+</div>
+
+<h2 id='signed'>Signed signals (two's complement)</h2>
+<p>A signed DBC signal (marked with <code>-</code>) uses two's complement. For a length n, a raw value with the top bit set is negative: value = raw - 2^n. Raw values from 0 to 2^(n-1) - 1 are positive. Raw values from 2^(n-1) to 2^n - 1 map to negative values.</p>
+
+<div class='example'>
+<h3 id='worked-signed'>Worked example: signed torque trim</h3>
+<p>Signal TorqueTrim: start bit 32, length 8, signed, factor 1, offset 0. Raw byte = 0xF6.</p>
+<p>Step 1: 0xF6 = 246 unsigned. The top bit (bit 7) is 1, so the value is negative.</p>
+<p>Step 2: value = 246 - 2^8 = 246 - 256 = -10.</p>
+<p>Step 3: physical = -10 x 1 + 0 = -10 Nm.</p>
+<p>Result: -10 Nm. If the signal were unsigned, the same byte would decode as 246 Nm, which is a large error.</p>
+</div>
+
+<h2 id='multiplexed'>Multiplexed signals (M and m)</h2>
+<p>Multiplexing puts several signal layouts in the same message. One signal, marked M, is the multiplexer switch. The other signals are marked m followed by a value, such as m0 or m1. A receiver decodes the m signals whose switch value matches the current value of M. In the DiagPage message above, PageSel selects whether bytes 1 and 2 hold PressureKpa (page 0) or BattVolt (page 1).</p>
+<p>Multiplexing saves identifiers when a message holds different data depending on context. It also complicates analysis: a decoder must read M first, and a logging tool that ignores M will show wrong values. Extended multiplexing (signals with a range of switch values) exists in newer DBC variants (verify the tool support).</p>
+
+<div class='example'>
+<h3 id='worked-mux'>Worked example: multiplexed DiagPage</h3>
+<p>Payload 1: 00 E8 03 00 00 00 00 00. PageSel = byte 0 = 0x00, so the page is 0 and PressureKpa is valid.</p>
+<p>PressureKpa: start bit 8, length 16, Intel. Raw = 0x03E8 = 1000. Factor 0.1. Physical = 1000 x 0.1 = 100.0 kPa.</p>
+<p>Payload 2: 01 EC 04 00 00 00 00 00. PageSel = 0x01, so page 1 and BattVolt is valid.</p>
+<p>BattVolt: raw = 0x04EC = 1260. Factor 0.01. Physical = 1260 x 0.01 = 12.60 V.</p>
+</div>
+
+<h2 id='cycle-timeout'>Cycle time and timeout monitoring</h2>
+<p>The attribute GenMsgCycleTime sets how often a message is sent, in milliseconds. A receiver uses the cycle time to detect loss. A common rule is to declare a message lost after a set number of missed cycles, often 3. This rule is a design choice, not part of the DBC format, so check the value your project specifies.</p>
+
+<div class='example'>
+<h3 id='worked-timeout'>Worked example: timeout for EngineData</h3>
+<p>Formula: timeout = missed-cycle limit x cycle time.</p>
+<p>Substitution: cycle time = 10 ms (from BA_ GenMsgCycleTime 10). Missed-cycle limit = 3.</p>
+<p>Result: timeout = 3 x 10 ms = 30 ms. If no EngineData frame arrives for 30 ms, the receiver marks the signals invalid and falls back to a safe value. Expected frame count in 1 second at 10 ms: 1000 / 10 = 100 frames.</p>
+</div>
+
+<h2 id='code'>Code: decoding a payload</h2>
+<p>Target platform: Python 3. The first example uses the cantools library. Cantools is a third-party package, and its API may change between versions, so verify the names against your installed version. The second example is a hand-written decoder for one Intel signal, with no dependencies.</p>
+
+<h3 id='cantools-decode'>Decoding with cantools</h3>
+<pre><code>import cantools
+
+db = cantools.database.load_file('example.dbc')
+msg = db.get_message_by_name('EngineData')
+data = bytes.fromhex('401F806EF6130000')
+decoded = msg.decode(data)
+print(decoded)
+# Expected keys and values (verify output format for your cantools version):
+# EngineSpeed 2000.0, ThrottlePos 64.0, CoolantTemp 70, TorqueTrim -10,
+# GearPos 3, EngineRunning 'Yes' (VAL_ label may be returned)
+</code></pre>
+
+<h3 id='manual-intel'>Hand-written decoder for one Intel signal</h3>
+<pre><code>def extract_intel(data: bytes, start: int, length: int) -&gt; int:
+    """Return the raw unsigned value of an Intel (little-endian) signal."""
+    value = int.from_bytes(data, byteorder='little')
+    return (value &gt;&gt; start) &amp; ((1 &lt;&lt; length) - 1)
+
+def to_physical(raw: int, factor: float, offset: float) -&gt; float:
+    return raw * factor + offset
+
+payload = bytes.fromhex('401F806EF6130000')
+raw = extract_intel(payload, 0, 16)          # EngineSpeed
+print(raw, to_physical(raw, 0.25, 0))        # 8000 2000.0
+
+raw_t = extract_intel(payload, 24, 8)        # CoolantTemp
+print(to_physical(raw_t, 1, -40))            # 70.0
+</code></pre>
+<p>Expected output: <code>8000 2000.0</code> and <code>70.0</code>. The function reads the whole payload as one little-endian integer, shifts right by the start bit, and masks the length. For a signed Intel signal, subtract 2^length when the top bit is set.</p>
+
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Confusing the start bit of a Motorola signal with the least significant bit. In the Vector convention, a Motorola start bit is the most significant bit.</li>
+<li>Forgetting the sign flag. A signed signal read as unsigned gives a value that is 2^n too large when negative.</li>
+<li>Decoding a multiplexed message without reading the M signal first. The wrong m fields give plausible but wrong numbers.</li>
+<li>Applying factor and offset in the wrong order. The formula is raw x factor + offset, not (raw + offset) x factor.</li>
+<li>Trusting a DBC from a different ECU version. A single changed start bit silently shifts every later signal.</li>
+<li>Setting the timeout shorter than the cycle time. Jitter then triggers false losses.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>An Intel signal has start bit 0 and length 16. Which payload bytes does it use, and in what order?</summary>
+<p>Bytes 0 and 1. Byte 0 holds the least significant 8 bits, and byte 1 holds the most significant 8 bits.</p>
+</details>
+<details>
+<summary>A raw 8-bit signed value is 0x80. What is the value?</summary>
+<p>0x80 = 128 unsigned. For a signed 8-bit signal, value = 128 - 256 = -128.</p>
+</details>
+<details>
+<summary>A signal has factor 0.5 and offset -20. The raw value is 100. What is the physical value?</summary>
+<p>physical = 100 x 0.5 + (-20) = 50 - 20 = 30.</p>
+</details>
+<details>
+<summary>A message has cycle time 20 ms and a missed-cycle limit of 3. What timeout does the receiver use?</summary>
+<p>3 x 20 ms = 60 ms, if the project uses that limit. The value is a design choice, so check the project rule.</p>
+</details>
+<details>
+<summary>In a multiplexed message, what does the M signal do?</summary>
+<p>It is the switch. Its current value decides which m signals are valid for this frame. The receiver decodes only the m signals whose switch value matches.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>Vector Informatik, DBC file format documentation (vendor document describing VERSION, NS_, BS_, BU_, BO_, SG_, CM_, VAL_ and BA_ syntax).</li>
+<li>ISO 11898-1, Road vehicles: Controller area network (CAN), Part 1: Data link layer and signalling (message and frame basics).</li>
+<li>cantools, Python library for CAN database files and message encoding and decoding (project documentation; verify the API for your version).</li>
+</ul>
+<p>Related pages: <a href='frame-formats.html'>frame formats</a>, <a href='bit-stuffing.html'>bit stuffing</a>, <a href='automotive-architecture.html'>automotive network architecture</a>, <a href='isotp-uds.html'>ISO-TP and UDS</a>, <a href='tools-hardware.html'>tools and hardware</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

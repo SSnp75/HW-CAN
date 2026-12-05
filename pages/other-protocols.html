@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>17d. NMEA 2000, DeviceNet, AUTOSAR, TTCAN and FlexRay | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>17d. NMEA 2000, DeviceNet, AUTOSAR, TTCAN and FlexRay</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain how NMEA 2000 reuses the SAE J1939 data link at 250 kbit/s for marine networks.</li>
+<li>Describe the DeviceNet object model and its bit rates of 125, 250 and 500 kbit/s.</li>
+<li>Place each AUTOSAR communication module (COM, PDU Router, CanIf, CanDrv, CanTp, SecOC) in the stack and state what it does.</li>
+<li>Explain the time-triggered model of TTCAN (ISO 11898-4) and how reference messages set the schedule.</li>
+<li>Compare CAN, CAN FD, FlexRay and TTCAN on bit rate, determinism, topology and typical use.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Where these protocols fit</h2>
+<p>Classic CAN gives a data link and a physical layer. Most vehicles and machines add a higher-layer protocol on top to define signal meaning, addressing, and transport of longer messages. The protocols on this page are other families that share or extend CAN ideas. NMEA 2000 and DeviceNet are used in marine and industrial control. AUTOSAR is a software architecture used in cars. TTCAN and FlexRay are time-triggered alternatives for deterministic traffic.</p>
+</section>
+
+<section>
+<h2 id='nmea2000'>NMEA 2000</h2>
+<h3 id='nmea-basics'>Basics</h3>
+<p>NMEA 2000 is the marine network standard from the National Marine Electronics Association. It runs on a 250 kbit/s CAN-based bus and uses the same 29-bit identifier scheme as SAE J1939. A device sends and receives messages identified by a parameter group number (PGN) and a source address, just as in J1939. Marine sensors such as GPS, depth, wind and engine data commonly use NMEA 2000.</p>
+<p>The physical layer uses a power-carrying network cable with a Micro-C style connector. Device power and data share the same cable, which is a practical difference from a bare CAN bus. Connector and power details are set by NMEA 2000 and vary by product, so check the standard before wiring a system.</p>
+<h3 id='nmea-messages'>Messages over 8 bytes</h3>
+<p>Classic CAN carries 8 bytes per frame. NMEA 2000 defines a fast-packet mechanism for messages that need more bytes. The exact framing and sequence rules are in the NMEA 2000 standard, not in SAE J1939. Verify the details there before writing an implementation.</p>
+</section>
+
+<section>
+<h2 id='devicenet'>DeviceNet (ODVA)</h2>
+<h3 id='devicenet-basics'>Basics</h3>
+<p>DeviceNet is an industrial network specified by ODVA. It uses CAN 2.0 with 11-bit identifiers and a predefined master/slave connection set. Bit rates are 125, 250 and 500 kbit/s. The bit rate is fixed for the whole network, so every node must use the same setting.</p>
+<table>
+<thead><tr><th>Bit rate</th><th>Maximum trunk length (approximate, from CAN guidance)</th></tr></thead>
+<tbody>
+<tr><td>125 kbit/s</td><td>about 500 m</td></tr>
+<tr><td>250 kbit/s</td><td>about 250 m</td></tr>
+<tr><td>500 kbit/s</td><td>about 100 m</td></tr>
+</tbody>
+</table>
+<p>These lengths follow the general CAN table. DeviceNet trunk and drop lengths depend on the cable type and are specified by ODVA, so check the ODVA specification for a real installation.</p>
+<h3 id='devicenet-object-model'>Object model</h3>
+<p>DeviceNet describes each device as a set of objects. Each object has a class, instances, attributes, services and behaviour. Common classes include:</p>
+<ul>
+<li>Identity object: vendor, device type, product code and revision.</li>
+<li>Message Router object: forwards explicit requests to other objects in the device.</li>
+<li>DeviceNet object: MAC ID and bit rate settings for the node.</li>
+<li>Connection object: manages I/O and explicit message connections.</li>
+<li>Assembly object: groups data into an I/O image sent in one message.</li>
+</ul>
+<p>Object class numbers and attribute details come from the ODVA DeviceNet volumes. Verify them before writing code that depends on specific numbers.</p>
+</section>
+
+<section>
+<h2 id='autosar'>AUTOSAR communication stack</h2>
+<p>AUTOSAR (AUTomotive Open System ARchitecture) defines a layered software architecture for ECUs. The communication stack for CAN is split into modules so that the same application software can run on different hardware. Each module has a clear role.</p>
+<ul>
+<li><strong>COM:</strong> packs signals into PDUs (protocol data units) and unpacks received PDUs back into signals.</li>
+<li><strong>PDU Router (PduR):</strong> routes PDUs between buses, modules and upper layers.</li>
+<li><strong>CanIf:</strong> abstracts the CAN controllers, so upper layers do not depend on the hardware.</li>
+<li><strong>CanDrv:</strong> the hardware-specific driver for the CAN controller.</li>
+<li><strong>CanTp:</strong> the ISO-TP transport for messages longer than one CAN frame (see the <a href='isotp-uds.html'>ISO-TP and UDS page</a>).</li>
+<li><strong>SecOC:</strong> secures PDUs with a message authentication code (MAC) and a freshness value to resist replay and forgery.</li>
+</ul>
+<p>The exact placement of SecOC depends on the configuration. The typical placement shown below is between COM and PduR, but other configurations exist (verify in the AUTOSAR specification for your version).</p>
+
+<h3 id='autosar-diagram'>Diagram: layered CAN communication stack</h3>
+<svg viewBox='0 0 640 430' role='img' aria-label='AUTOSAR CAN communication stack' xmlns='http://www.w3.org/2000/svg'>
+  <rect x='20' y='10' width='600' height='60' fill='#eef3fb' stroke='#345' rx='6'/>
+  <text x='320' y='45' text-anchor='middle' font-size='16' font-family='sans-serif'>Application software components (SWCs)</text>
+  <rect x='20' y='80' width='600' height='40' fill='#dfe9f7' stroke='#345' rx='6'/>
+  <text x='320' y='105' text-anchor='middle' font-size='15' font-family='sans-serif'>RTE (Runtime Environment)</text>
+  <rect x='20' y='130' width='600' height='50' fill='#fff4dd' stroke='#345' rx='6'/>
+  <text x='320' y='160' text-anchor='middle' font-size='15' font-family='sans-serif'>COM: signal to PDU packing and unpacking</text>
+  <rect x='20' y='190' width='600' height='40' fill='#ffe8cc' stroke='#345' rx='6'/>
+  <text x='320' y='215' text-anchor='middle' font-size='15' font-family='sans-serif'>SecOC: MAC and freshness (typical placement)</text>
+  <rect x='20' y='240' width='600' height='40' fill='#fff4dd' stroke='#345' rx='6'/>
+  <text x='320' y='265' text-anchor='middle' font-size='15' font-family='sans-serif'>PDU Router: routing between buses and modules</text>
+  <rect x='20' y='290' width='290' height='40' fill='#e6f7e6' stroke='#345' rx='6'/>
+  <text x='165' y='315' text-anchor='middle' font-size='14' font-family='sans-serif'>CanTp: ISO-TP (long messages)</text>
+  <rect x='330' y='290' width='290' height='40' fill='#e6f7e6' stroke='#345' rx='6'/>
+  <text x='475' y='315' text-anchor='middle' font-size='14' font-family='sans-serif'>CanIf: controller abstraction</text>
+  <rect x='20' y='340' width='600' height='40' fill='#f2e6f7' stroke='#345' rx='6'/>
+  <text x='320' y='365' text-anchor='middle' font-size='15' font-family='sans-serif'>CanDrv: hardware driver</text>
+  <rect x='20' y='390' width='600' height='30' fill='#ddd' stroke='#345' rx='6'/>
+  <text x='320' y='410' text-anchor='middle' font-size='14' font-family='sans-serif'>CAN controller, transceiver, CAN bus</text>
+</svg>
+
+<h2 id='ttcan'>TTCAN (ISO 11898-4)</h2>
+<h3 id='ttcan-basics'>Time-triggered model</h3>
+<p>ISO 11898-4 adds a time-triggered mode to CAN. In a normal CAN bus, a node may start transmitting when the bus is idle, and arbitration decides the winner. In TTCAN, time is divided into a basic cycle. Each slot of the cycle is assigned to a message, so the transmission time of each message is known in advance.</p>
+<p>A time master sends a reference message (RM) at the start of each basic cycle. The RM resynchronises all nodes to the same time base. Windows in the cycle are either exclusive, reserved for one message, or arbitrating, where several nodes may compete using normal CAN arbitration.</p>
+<p>TTCAN keeps the CAN frame format and physical layer, so the bit rate limits are the same as classic CAN. The gain is deterministic timing, not extra speed. Adoption in production vehicles has been limited, and many designs use FlexRay or CAN FD for time-sensitive traffic instead (verify current use).</p>
+</section>
+
+<section>
+<h2 id='flexray'>FlexRay (ISO 17458)</h2>
+<p>FlexRay is a time-triggered network specified in the ISO 17458 series. It runs up to 10 Mbit/s per channel and supports two channels for redundancy. Each communication cycle has a static segment, with fixed slots assigned by TDMA (time-division multiple access), and a dynamic segment for event traffic. The static segment gives the deterministic timing that chassis and steering systems need.</p>
+<p>FlexRay is more complex than CAN. It needs a clock synchronisation scheme and a schedule per cluster, and its tooling cost is higher. Most new designs use CAN FD or Ethernet for general traffic.</p>
+</section>
+
+<section>
+<h2 id='comparison'>Comparison: CAN, CAN FD, FlexRay and TTCAN</h2>
+<table>
+<thead><tr><th>Property</th><th>CAN (classic)</th><th>CAN FD</th><th>FlexRay (ISO 17458)</th><th>TTCAN (ISO 11898-4)</th></tr></thead>
+<tbody>
+<tr><td>Bit rate</td><td>Up to 1 Mbit/s</td><td>Arbitration up to 1 Mbit/s, data phase commonly 2 to 8 Mbit/s (device dependent)</td><td>Up to 10 Mbit/s per channel</td><td>Same as classic CAN, up to 1 Mbit/s</td></tr>
+<tr><td>Determinism</td><td>Event-driven. Priority decides the winner, but latency depends on bus load.</td><td>Same model as CAN, with faster data phase.</td><td>Deterministic static segment using TDMA slots.</td><td>Deterministic using a time master and fixed windows.</td></tr>
+<tr><td>Topology</td><td>Linear bus, with termination at each end</td><td>Linear bus, same as CAN</td><td>Bus or star, two channels</td><td>Linear bus, same as CAN</td></tr>
+<tr><td>Typical use</td><td>Body, powertrain and general control</td><td>Powertrain, ADAS and higher-speed control</td><td>Chassis and x-by-wire systems (declining use, verify)</td><td>Rarely deployed, mostly research or specialised</td></tr>
+</tbody>
+</table>
+
+<div class='example'>
+<h3 id='worked-ttcan-window'>Worked example: a TTCAN window length</h3>
+<p>Formula: window length = bits in the frame / bit rate.</p>
+<p>Substitution: a standard frame with 8 data bytes has a worst-case length of 135 bits, from the Tindell et al. formula: 34 header and CRC bits, plus 64 data bits, plus 13 fixed trailing bits, plus floor((34 + 64 - 1) / 4) = 24 worst-case stuff bits. Bit rate 500 kbit/s, so the bit time is 2 us.</p>
+<p>Result: 135 x 2 us = 270 us per window. A basic cycle with 10 such exclusive windows needs 10 x 270 us = 2.7 ms, plus the reference message and gaps. Real designs add guard time, so the cycle is longer than this minimum.</p>
+</div>
+
+<div class='example'>
+<h3 id='worked-cansend'>Worked example: deciding which network fits</h3>
+<p>Scenario: a drive system needs a 1 ms control loop and eight messages of 8 bytes each. Each message is sent once per millisecond at 500 kbit/s on classic CAN.</p>
+<p>Frame time: 135 bits x 2 us = 270 us per message. Eight messages take 8 x 270 us = 2.16 ms of bus time if sent back to back, which exceeds the 1 ms period.</p>
+<p>Result: classic CAN at 500 kbit/s cannot carry this load in 1 ms. Options are a faster bit rate (CAN FD data phase), fewer or shorter messages, or a time-triggered network. This is an illustrative calculation that ignores interframe space and error frames.</p>
+</div>
+
+<h3 id='diagram-compare'>Diagram: network families by determinism</h3>
+<pre class='diagram'>
+Event-driven (arbitration)              Time-triggered (schedule)
++---------------------------+           +----------------------------+
+| CAN       up to 1 Mbit/s  |           | FlexRay  up to 10 Mbit/s   |
+| CAN FD    data phase up   |           | TTCAN    window per message|
+|           to 8 Mbit/s     |           |                            |
++---------------------------+           +----------------------------+
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Assuming NMEA 2000 and DeviceNet use the same identifiers as SAE J1939. They share the CAN frame format but define different addressing and message rules.</li>
+<li>Mixing DeviceNet bit rates on one segment. Every node must match the bit rate of the network.</li>
+<li>Expecting TTCAN to be faster than CAN. It is deterministic, not faster.</li>
+<li>Building an AUTOSAR stack without checking SecOC placement against your configuration.</li>
+<li>Designing a 1 ms loop on classic CAN without adding up the frame times. Eight 8-byte frames at 500 kbit/s already need about 2.16 ms.</li>
+<li>Ignoring the FlexRay channel and cluster setup. FlexRay schedules must be configured for each cluster.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which bit rate set does DeviceNet support?</summary>
+<p>DeviceNet supports 125, 250 and 500 kbit/s, as specified by ODVA. All nodes on one network must use the same rate.</p>
+</details>
+<details>
+<summary>In AUTOSAR, which module packs signals into PDUs?</summary>
+<p>COM packs signals into PDUs on transmit and unpacks received PDUs into signals. The PDU Router then routes the PDU to the correct bus or module.</p>
+</details>
+<details>
+<summary>What does the reference message do in TTCAN?</summary>
+<p>The time master sends the reference message at the start of each basic cycle, so all nodes align to the same time base.</p>
+</details>
+<details>
+<summary>Why is a 10-slot TTCAN cycle with 270 us windows about 2.7 ms long?</summary>
+<p>Each window carries one 8-byte frame of 135 bits at 500 kbit/s, which is 270 us. Ten windows give 2.7 ms before reference message and guard time.</p>
+</details>
+<details>
+<summary>Which network offers a deterministic static segment with up to two channels?</summary>
+<p>FlexRay (ISO 17458) does. Its static segment uses TDMA slots, and two channels support redundancy.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>NMEA 2000 Standard, National Marine Electronics Association (marine CAN-based network, 250 kbit/s).</li>
+<li>SAE J1939-21, Data link layer (basis of the NMEA 2000 identifier scheme).</li>
+<li>ODVA, DeviceNet Specification, Volumes I and II (object model, bit rates and connection set).</li>
+<li>AUTOSAR specifications: Specification of COM, PDU Router, CAN Interface, CAN Driver, CAN Transport Protocol and Secure Onboard Communication (SecOC). Use the version your project targets.</li>
+<li>ISO 11898-4, Road vehicles: Controller area network (CAN), Part 4: Time-triggered communication.</li>
+<li>ISO 17458 series, Road vehicles: FlexRay communications system.</li>
+<li>Bosch, CAN with Flexible Data-Rate specification, version 1.0 (2012).</li>
+</ul>
+<p>Related pages: <a href='isotp-uds.html'>ISO-TP and UDS</a>, <a href='j1939.html'>SAE J1939</a>, <a href='can-fd.html'>CAN FD</a>, <a href='automotive-architecture.html'>Automotive network architecture</a>, <a href='glossary.html'>glossary</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Interactive: bit-timing calculator | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>Interactive: bit-timing calculator</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Use the bit-timing formulas to turn a clock, a prescaler and four segment values into a bit rate and a sample point.</li>
+<li>Check the SJW rule and see how a change to one segment moves the sample point.</li>
+<li>Estimate the oscillator tolerance that a set of segments allows.</li>
+<li>Reproduce the worked case of 500 kbit/s with 16 time quanta by hand.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-to-use'>How to use the calculator</h2>
+<p>Enter the CAN clock in MHz, the prescaler BRP, and the segment lengths in time quanta (tq). The result updates as you type. Sync_Seg is fixed at 1 tq and is not an input. If an input is not a whole number of at least 1, or a rule is broken, the output says which one. The calculator follows the formulas on the bit-timing page, and it does not replace the controller reference manual or the standard.</p>
+
+<h2 id='calculator'>Calculator</h2>
+<div class='calc'>
+<label>CAN clock f_clk (MHz)
+<input id='bt-fclk' type='number' min='0.001' step='any' value='8'></label>
+<label>Prescaler BRP
+<input id='bt-brp' type='number' min='1' step='1' value='1'></label>
+<label>Prop_Seg (tq)
+<input id='bt-prop' type='number' min='1' step='1' value='5'></label>
+<label>Phase_Seg1 (tq)
+<input id='bt-ps1' type='number' min='1' step='1' value='8'></label>
+<label>Phase_Seg2 (tq)
+<input id='bt-ps2' type='number' min='1' step='1' value='2'></label>
+<label>SJW (tq)
+<input id='bt-sjw' type='number' min='1' step='1' value='2'></label>
+</div>
+<div class='output' id='bt-output' aria-live='polite'></div>
+
+<h2 id='formulas'>Formulas used</h2>
+<ul>
+<li>Time quantum: tq = BRP / f_clk.</li>
+<li>Total tq per bit: 1 + Prop_Seg + Phase_Seg1 + Phase_Seg2 (the 1 is Sync_Seg).</li>
+<li>Bit rate = f_clk / (BRP x total tq).</li>
+<li>Sample point = (1 + Prop_Seg + Phase_Seg1) / total tq, shown as a percentage.</li>
+<li>SJW rule: 1 &lt;= SJW &lt;= min(Phase_Seg1, Phase_Seg2).</li>
+<li>Oscillator tolerance (approximate): df_max = min(Phase_Seg1, Phase_Seg2) / (2 x (13 x total tq - Phase_Seg2)). This is a commonly quoted approximation. Check the controller and the standard before relying on it.</li>
+</ul>
+
+<h2 id='bit-diagram'>Diagram: one bit in time quanta</h2>
+<pre class='diagram'>
+ |Sync|&lt;------ Prop_Seg ------&gt;|&lt;-- Phase_Seg1 --&gt;|&lt;- Phase_Seg2 -&gt;|
+ |  1 |                         |                  |                |
+                                                  ^ sample point
+ Sample point = (1 + Prop_Seg + Phase_Seg1) / total tq
+</pre>
+
+<div class='example'>
+<h3 id='worked-case'>Worked example: 500 kbit/s with 16 tq</h3>
+<p>Given: f_clk = 8 MHz, BRP = 1, Prop_Seg = 5, Phase_Seg1 = 8, Phase_Seg2 = 2, SJW = 2. These are the default values above.</p>
+<ol>
+<li>tq = 1 / 8 MHz = 125 ns.</li>
+<li>Total tq = 1 + 5 + 8 + 2 = 16 tq.</li>
+<li>Bit rate = 8 MHz / (1 x 16) = 500 kbit/s.</li>
+<li>Sample point = (1 + 5 + 8) / 16 = 14 / 16 = 87.5 percent.</li>
+<li>SJW check: 1 &lt;= 2 &lt;= min(8, 2) = 2. Valid.</li>
+</ol>
+<p>Result: 500 kbit/s, 16 tq and a sample point of 87.5 percent. The calculator should show the same values.</p>
+</div>
+
+<h2 id='tolerance'>Oscillator tolerance</h2>
+<p>The segment lengths also set how much the clock can drift before the sample point moves past an edge. For the default case, the approximation gives about 0.49 percent. Real controllers and standards may use a different expression, so use this value only for a first estimate.</p>
+
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Entering the prescaler as the register value. Many controllers store BRP minus one, so check the mapping in the reference manual.</li>
+<li>Using a sample point that differs between nodes. The bit rate then matches but arbitration still fails.</li>
+<li>Choosing SJW larger than the smaller phase segment. The rule above rejects it.</li>
+<li>Reading the oscillator tolerance as a guarantee. It is an approximation for one set of assumptions.</li>
+<li>Forgetting that f_clk is the CAN controller clock, which may differ from the crystal frequency after a PLL.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What bit rate results from f_clk = 16 MHz, BRP = 2, and 16 total tq?</summary>
+<p>tq = 2 / 16 MHz = 125 ns. Bit rate = 16 MHz / (2 x 16) = 500 kbit/s.</p>
+</details>
+<details>
+<summary>With Prop_Seg = 5, Phase_Seg1 = 8 and total tq = 16, what is the sample point?</summary>
+<p>(1 + 5 + 8) / 16 = 14 / 16 = 87.5 percent.</p>
+</details>
+<details>
+<summary>Phase_Seg1 = 6 and Phase_Seg2 = 4. What is the largest SJW allowed?</summary>
+<p>min(6, 4) = 4, so SJW can be at most 4.</p>
+</details>
+<details>
+<summary>Why does the calculator show the total tq as 1 plus three segments?</summary>
+<p>Each bit starts with Sync_Seg, which is always 1 tq, and then has Prop_Seg, Phase_Seg1 and Phase_Seg2.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Defines the bit timing logic, segments and SJW.</li>
+<li>Controller reference manual for the device in use. Gives the register fields, clock source and limits for BRP and the segments.</li>
+</ul>
+<p>Related pages: <a href='bit-timing.html'>bit timing and synchronization</a>, <a href='design-checklist.html'>design checklist</a>, <a href='tools-crc-stuffing.html'>CRC-15 and bit-stuffing demo</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+<script>
+(function () {
+  'use strict';
+
+  var ids = ['bt-fclk', 'bt-brp', 'bt-prop', 'bt-ps1', 'bt-ps2', 'bt-sjw'];
+  var output = document.getElementById('bt-output');
+
+  function readValue(id) {
+    return Number(document.getElementById(id).value);
+  }
+
+  function isWhole(n) {
+    return Number.isFinite(n) && Math.floor(n) === n && n >= 1;
+  }
+
+  function fmt(n) {
+    return Number(n.toPrecision(6)).toString();
+  }
+
+  function update() {
+    var fclk = readValue('bt-fclk');
+    var brp = readValue('bt-brp');
+    var prop = readValue('bt-prop');
+    var ps1 = readValue('bt-ps1');
+    var ps2 = readValue('bt-ps2');
+    var sjw = readValue('bt-sjw');
+
+    if (!Number.isFinite(fclk) || fclk <= 0) {
+      output.textContent = 'Enter a clock frequency greater than 0 MHz.';
+      return;
+    }
+    var names = { 'BRP': brp, 'Prop_Seg': prop, 'Phase_Seg1': ps1, 'Phase_Seg2': ps2, 'SJW': sjw };
+    var bad = Object.keys(names).filter(function (k) { return !isWhole(names[k]); });
+    if (bad.length > 0) {
+      output.textContent = 'Enter a whole number of at least 1 for: ' + bad.join(', ') + '.';
+      return;
+    }
+
+    var total = 1 + prop + ps1 + ps2;
+    var tqNs = brp * 1000 / fclk;
+    var bitRateKbit = fclk * 1000 / (brp * total);
+    var samplePct = (1 + prop + ps1) / total * 100;
+    var sjwMax = Math.min(ps1, ps2);
+    var sjwOk = sjw >= 1 && sjw <= sjwMax;
+    var tolPct = sjwMax / (2 * (13 * total - ps2)) * 100;
+
+    var lines = [
+      'Time quantum: ' + fmt(tqNs) + ' ns',
+      'Total tq per bit: ' + total + ' tq',
+      'Bit rate: ' + fmt(bitRateKbit) + ' kbit/s',
+      'Sample point: ' + fmt(samplePct) + ' percent (after ' + (1 + prop + ps1) + ' tq)',
+      'SJW check: ' + (sjwOk ? 'valid' : 'invalid') + ' (SJW ' + sjw + ', allowed 1 to ' + sjwMax + ')',
+      'Approximate oscillator tolerance: ' + fmt(tolPct) + ' percent'
+    ];
+    output.textContent = lines.join('\n');
+  }
+
+  ids.forEach(function (id) {
+    document.getElementById(id).addEventListener('input', update);
+  });
+  update();
+})();
+</script>
+</body>
+</html>

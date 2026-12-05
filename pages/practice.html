@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>26. Practice problems | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>26. Practice problems</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Calculate frame lengths, bus loads and bit timing values for classic CAN.</li>
+<li>Decide the arbitration winner and the stuffed bit pattern for a given input.</li>
+<li>Track error counters from a starting state to error-passive or bus-off.</li>
+<li>Apply the higher-layer rules for CANopen identifiers, SAE J1939 PDU formats, ISO-TP segments and UDS responses.</li>
+<li>Show each step of a calculation, with units, before you read the answer.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-to-practise'>How to use these problems</h2>
+<p>Work each problem on paper first. Then open the answer and compare each step, not only the final value. Where a problem depends on a standard value, the answer names the source. Several answers use the worst-case frame length of 135 bits for an 8-byte standard frame, from the frame formats page.</p>
+</section>
+
+<section>
+<h2 id='frames'>Frames and bus load</h2>
+
+<h3 id='problem-frame-length'>Problem 1: worst-case frame length</h3>
+<p>A standard (11-bit) data frame carries 4 data bytes. Find its worst-case length in bits, and its transmission time at 500 kbit/s.</p>
+<details>
+<summary>Show the answer</summary>
+<p>Formula: C = g + 8s + 13 + floor((g + 8s - 1) / 4), with g = 34 for a standard frame and s = 4 bytes.</p>
+<p>Substitution: 34 + 32 + 13 + floor((34 + 32 - 1) / 4) = 34 + 32 + 13 + floor(65 / 4) = 34 + 32 + 13 + 16.</p>
+<p>Result: 95 bits. At 500 kbit/s the bit time is 2 us, so the time is 95 x 2 us = 190 us.</p>
+</details>
+
+<h3 id='problem-bus-load'>Problem 2: bus load</h3>
+<p>A 500 kbit/s bus carries 1500 frames per second, each a worst-case 8-byte standard frame. Find the bus load in percent.</p>
+<details>
+<summary>Show the answer</summary>
+<p>Bits per second = 1500 x 135 = 202,500. Load = 202,500 / 500,000 x 100 = 40.5 percent.</p>
+<p>The result is a worst-case figure. Real traffic with fewer stuff bits gives a lower load.</p>
+</details>
+</section>
+
+<section>
+<h2 id='arbitration-stuffing'>Arbitration, stuffing and CRC</h2>
+
+<h3 id='problem-arbitration'>Problem 3: arbitration winner</h3>
+<p>Two nodes start a standard frame together. Node A sends identifier 0x123 and node B sends 0x12F. Which node keeps the bus, and at which identifier bit does it win?</p>
+<details>
+<summary>Show the answer</summary>
+<p>Write both identifiers as 11 bits. 0x123 = 00100100011 and 0x12F = 00100101111. The first difference is at bit 7, counting from the most significant bit as bit 0. Node A sends 0 there and node B sends 1.</p>
+<p>Result: a 0 is dominant, so node A wins. Node B sends recessive, sees the dominant bit on the bus, and stops transmitting without an error.</p>
+</details>
+
+<h3 id='problem-stuffing'>Problem 4: bit stuffing</h3>
+<p>The unstuffed bits 000001 are the start of a stuffed region. Write the bits as they appear on the bus.</p>
+<details>
+<summary>Show the answer</summary>
+<p>Five zeros form a run, so a stuff bit 1 is inserted after them. The stuff bit starts a new run. The next data bit is 1, so the run of ones is 2 bits long, and no further stuff bit is needed.</p>
+<p>Result: 0000011, with one stuff bit. The stuffed bits are 0 0 0 0 0 1 (stuff) 1.</p>
+</details>
+
+<h3 id='problem-crc'>Problem 5: CRC-15 of one bit</h3>
+<p>Compute the CRC-15 of the single bit 1, using polynomial 0x4599, initial value 0 and MSB-first order.</p>
+<details>
+<summary>Show the answer</summary>
+<p>Start crc = 0. The bit is 1, so nxt = 1 XOR (bit 14 of 0) = 1. Shift left gives 0. XOR with 0x4599 gives 0x4599.</p>
+<p>Result: CRC = 0x4599, which is the 15-bit sequence 100010110011001. The CRC demo on this site gives the same value.</p>
+</details>
+</section>
+
+<section>
+<h2 id='errors'>Error counters and states</h2>
+
+<h3 id='problem-error-passive'>Problem 6: error-passive transition</h3>
+<p>A node has TEC = 120 and REC = 0. It then fails one transmission. What is its state?</p>
+<details>
+<summary>Show the answer</summary>
+<p>TEC = 120 + 8 = 128. TEC is above 127, so the node is error-passive. It is not bus-off, because bus-off needs TEC above 255.</p>
+</details>
+
+<h3 id='problem-bus-off'>Problem 7: failed transmissions to bus-off</h3>
+<p>A node starts with TEC = 0. Every transmission fails and no successful frame occurs. How many failed transmissions does it take to reach bus-off?</p>
+<details>
+<summary>Show the answer</summary>
+<p>TEC = 8 x n after n failures. Bus-off needs TEC above 255, so 8 x 31 = 248 is not enough and 8 x 32 = 256 is.</p>
+<p>Result: 32 failed transmissions.</p>
+</details>
+</section>
+
+<section>
+<h2 id='bit-timing-problems'>Bit timing and physical layer</h2>
+
+<h3 id='problem-sample-point'>Problem 8: moving a sample point</h3>
+<p>A node has f_clk = 20 MHz, BRP = 1, Prop_Seg = 6, Phase_Seg1 = 7 and Phase_Seg2 = 6. Find the bit rate and the sample point. Then choose Phase_Seg1 and Phase_Seg2 that give a sample point of 75 percent with the same total, and check SJW.</p>
+<details>
+<summary>Show the answer</summary>
+<p>Total tq = 1 + 6 + 7 + 6 = 20. Bit rate = 20 MHz / (1 x 20) = 1 Mbit/s. Sample point = (1 + 6 + 7) / 20 = 70 percent. That is below the usual 75 to 87.5 percent range.</p>
+<p>Change: keep Prop_Seg = 6 and set Phase_Seg1 = 8 and Phase_Seg2 = 5. Total = 1 + 6 + 8 + 5 = 20. Sample point = (1 + 6 + 8) / 20 = 75 percent. SJW must be at most min(8, 5) = 5, so SJW = 4 is valid.</p>
+</details>
+
+<h3 id='problem-termination'>Problem 9: termination reading</h3>
+<p>With the bus unpowered, a meter reads 120 ohm between CANH and CANL. Both ends of the bus are accessible. What is the likely fault?</p>
+<details>
+<summary>Show the answer</summary>
+<p>Only one 120 ohm terminator is in circuit. Two terminators at the ends give about 60 ohm. Check each end to find the missing one.</p>
+</details>
+
+<h3 id='problem-length'>Problem 10: choosing a bit rate for a long bus</h3>
+<p>A bus must reach 150 m. Using the approximate lengths on the design checklist page, which of 500 kbit/s and 250 kbit/s works, and which rate is the highest that works?</p>
+<details>
+<summary>Show the answer</summary>
+<p>500 kbit/s allows about 100 m, which is too short for 150 m. 250 kbit/s allows about 250 m, which is enough.</p>
+<p>Result: 250 kbit/s is the highest listed rate that works. The table values depend on the cable and transceiver, so check the datasheets before the design is fixed.</p>
+</details>
+</section>
+
+<section>
+<h2 id='higher-layer'>Higher-layer protocols</h2>
+
+<h3 id='problem-fd-dlc'>Problem 11: CAN FD DLC</h3>
+<p>A CAN FD frame arrives with DLC 12. How many data bytes does it carry?</p>
+<details>
+<summary>Show the answer</summary>
+<p>The CAN FD DLC table maps DLC 12 to 24 bytes. A reader that uses DLC as a byte count would read 12 bytes, which is wrong.</p>
+</details>
+
+<h3 id='problem-canopen'>Problem 12: CANopen identifiers</h3>
+<p>Node 5 of a CANopen network sends its first transmit PDO and answers an SDO request. Give the identifiers, using the CiA 301 default connection set.</p>
+<details>
+<summary>Show the answer</summary>
+<p>TPDO1 = 0x180 + 5 = 0x185. SDO response = 0x580 + 5 = 0x585.</p>
+<p>The defaults can be changed by configuration, so check the device object dictionary for the values in use.</p>
+</details>
+
+<h3 id='problem-j1939'>Problem 13: SAE J1939 PDU format</h3>
+<p>A J1939 identifier has PF = 0xEF (239). Is this PDU1 or PDU2, and what does the PS field hold?</p>
+<details>
+<summary>Show the answer</summary>
+<p>PF below 240 means PDU1. In PDU1, the PS field is a destination address. A PF of 240 or above would be PDU2, where PS is a group extension.</p>
+</details>
+
+<h3 id='problem-isotp'>Problem 14: ISO-TP segments</h3>
+<p>A 20-byte payload is sent with ISO-TP over classic CAN. How many consecutive frames follow the first frame?</p>
+<details>
+<summary>Show the answer</summary>
+<p>The first frame carries 6 bytes, which leaves 20 - 6 = 14 bytes. Each consecutive frame carries up to 7 bytes, so 14 / 7 = 2 consecutive frames.</p>
+</details>
+
+<h3 id='problem-uds'>Problem 15: UDS responses</h3>
+<p>A tester sends a ReadDataByIdentifier request (0x22) for DID 0xF190. What is the first byte of the positive response, and what negative response code fits a DID the ECU does not support?</p>
+<details>
+<summary>Show the answer</summary>
+<p>The positive response SID is 0x22 + 0x40 = 0x62. A DID or parameter that is not valid gets the negative response code 0x31, requestOutOfRange. The negative response is 0x7F 0x22 0x31.</p>
+</details>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Using the 8-byte worst case for a frame with fewer bytes. Recalculate the length for each payload size.</li>
+<li>Forgetting that a bit-timing answer depends on the total tq. Recount the segments, including Sync_Seg.</li>
+<li>Reading TEC and REC as the same counter. Each counter has its own rules and its own threshold.</li>
+<li>Using CANopen default identifiers on a device that has changed them.</li>
+<li>Confusing the PDU1 and PDU2 rule in SAE J1939. The PF value decides which rule applies.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>In Problem 1, why does the worst-case formula use floor() on the stuff term?</summary>
+<p>The worst case inserts one stuff bit after the first five identical bits, and then one more after each further group of four stuffable bits. Stuff bits are whole units, so the count of complete groups is rounded down.</p>
+</details>
+<details>
+<summary>Why is a 75 percent sample point usually preferred over 70 percent?</summary>
+<p>A later sample point gives more margin for propagation delay and edge timing before the bit value is read. The usual target range is 75 to 87.5 percent.</p>
+</details>
+<details>
+<summary>In Problem 3, what happens to node B after it sends a recessive bit and reads a dominant bit?</summary>
+<p>It loses arbitration, stops transmitting, and waits for the bus to become free to try again. This is not an error.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the frame, arbitration, stuffing and error rules.</li>
+<li>CiA 301, CANopen application layer and communication profile. Source of the default identifiers in Problem 12.</li>
+<li>SAE J1939-21, Data link layer. Source of the PDU1 and PDU2 rule in Problem 13.</li>
+<li>ISO 15765-2 and ISO 14229-1. Source of the ISO-TP segmentation and UDS response rules in Problems 14 and 15.</li>
+</ul>
+<p>Related pages: <a href='frame-formats.html'>frame formats</a>, <a href='arbitration.html'>arbitration</a>, <a href='bit-stuffing.html'>bit stuffing</a>, <a href='error-detection.html'>error detection and CRC-15</a>, <a href='fault-confinement.html'>fault confinement</a>, <a href='bit-timing.html'>bit timing</a>, <a href='glossary.html'>glossary</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

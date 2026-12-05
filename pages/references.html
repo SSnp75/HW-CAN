@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>27. Bibliography and further reading | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>27. Bibliography and further reading</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Find the standard or specification that defines a CAN rule before you rely on it.</li>
+<li>Tell which documents are normative (the standard itself) and which are background or vendor material.</li>
+<li>Check the edition and revision of a document before you cite or implement from it.</li>
+<li>Locate the sources of the numbers used on the topic pages.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-to-use'>How to use this list</h2>
+<p>This bibliography lists the documents that the topic pages cite. It gives titles and standard numbers only. Look up the current edition from the publisher, because the numbers and edition years can change. No web addresses are given here. Use the title and number to search for the document from its publisher or a standards body.</p>
+<p>Where a topic page states a value without a source, check the source named in this list before you design around that value. The accuracy note on the home page explains why values depend on the controller, the transceiver and the standard version.</p>
+</section>
+
+<section>
+<h2 id='standards'>Standards: ISO</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Covers frames, arbitration, bit stuffing, error handling and bit timing, and includes CAN FD.</li>
+<li>ISO 11898-2:2016, Part 2: High-speed medium access unit. The high-speed physical layer for CAN and CAN FD.</li>
+<li>ISO 11898-3:2006, Part 3: Low-speed, fault-tolerant, medium-dependent interface.</li>
+<li>ISO 11898-4:2004, Part 4: Time-triggered communication (TTCAN).</li>
+<li>ISO 11898-5:2007, Part 5: High-speed medium access unit with low-power mode.</li>
+<li>ISO 16845 series, Road vehicles: Controller area network (CAN), conformance test plans. Check the part numbers in the current catalogue.</li>
+<li>ISO 15765-2, Road vehicles: Diagnostic communication over Controller Area Network (DoCAN), Part 2: Transport protocol and network layer services (ISO-TP).</li>
+<li>ISO 15765-4, Road vehicles: Diagnostic communication over CAN (DoCAN), Part 4: Requirements for emissions-related systems.</li>
+<li>ISO 14229-1, Road vehicles: Unified diagnostic services (UDS), Part 1: Specification and requirements.</li>
+<li>ISO 11783, Tractors and machinery for agriculture and forestry: Serial control and communications data network (ISOBUS), based on SAE J1939.</li>
+<li>ISO 17458 series, Road vehicles: FlexRay communications system.</li>
+<li>ISO 17987 series, Road vehicles: Local Interconnect Network (LIN).</li>
+<li>ISO/IEC 7498-1, Information technology: Open Systems Interconnection, Basic Reference Model. The seven-layer model used on the OSI mapping page.</li>
+<li>ISO/SAE 21434, Road vehicles: Cybersecurity engineering. Check the current edition for the process requirements.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='standards-industry'>Industry specifications</h2>
+<ul>
+<li>CiA 301, CANopen application layer and communication profile (CiA, CAN in Automation). Object dictionary, PDO, SDO, NMT, SYNC, EMCY, heartbeat and default identifiers.</li>
+<li>CiA 303-1, Cabling and connector pin assignment. DB9 pinout and cabling guidance.</li>
+<li>CiA 401, CANopen device profile for generic I/O modules.</li>
+<li>CiA 402, CANopen device profile for drives and motion control.</li>
+<li>CiA 610 series, CAN XL specifications (CiA). Check the current parts and their revision status.</li>
+<li>SAE J1939-21, Data link layer, including the Transport Protocol and the Extended Transport Protocol.</li>
+<li>SAE J1939-71, Vehicle application layer. Defines the parameter groups.</li>
+<li>SAE J1939-81, Network management protocol, including address claiming.</li>
+<li>SAE J1962, Diagnostic connector. The OBD-II pin assignment.</li>
+<li>NMEA 2000, marine network standard based on the CAN and J1939 model (National Marine Electronics Association).</li>
+<li>ODVA, DeviceNet specification, Volumes I and II. Object model, bit rates and connection set.</li>
+<li>IEC 61162-3, marine network standard named on the standards page. Check its scope and edition before citing.</li>
+<li>AUTOSAR specifications: COM, PDU Router, CAN Interface, CAN Driver, CAN Transport Protocol and Secure Onboard Communication (SecOC). Use the version your project targets.</li>
+<li>IEEE 802.3, Ethernet, including the automotive 100BASE-T1 and 1000BASE-T1 amendments. Check the amendment numbers.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='base-specs'>Original CAN specifications from Bosch</h2>
+<ul>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, parts A (standard format) and B (extended format), 1991. The original description of the identifier, frame, arbitration, bit timing and error handling.</li>
+<li>Robert Bosch GmbH, CAN with Flexible Data-Rate (CAN FD) Specification, version 1.0, 2012. The CAN FD frame changes, including the FDF, BRS and ESI bits and the DLC mapping.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='papers'>Research papers and analysis</h2>
+<ul>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", Proceedings of the IEEE Real-Time Systems Symposium, 1994. Response-time analysis for CAN, and the source of the worst-case frame length formula used on this site.</li>
+<li>P. Koopman and T. Chakravarty, "Cyclic Redundancy Code (CRC) Polynomial Selection For Embedded Networks", Dependable Systems and Networks (DSN), 2004. Hamming distance analysis of CRC polynomials for embedded networks.</li>
+<li>P. Koopman, Best CRC Polynomials. Online tables of Hamming distance profiles for CRC polynomials, including the 15-bit CAN polynomial. Search by the title to find the current version.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='vendor-docs'>Vendor documentation</h2>
+<ul>
+<li>Controller and transceiver datasheets and reference manuals for the parts in use. Named on the transceivers and controllers page: STM32 bxCAN, NXP FlexCAN, Microchip MCP2515 and MCP2551, NXP SJA1000 and TJA1050 and TJA1051. Use the datasheet revision for your part.</li>
+<li>Vendor transceiver datasheets for loop delay, data-rate limit, common-mode range and unit load. These figures set the practical limits of a design.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='tools-docs'>Tools and file formats</h2>
+<ul>
+<li>Vector Informatik, DBC file format documentation. Describes the VERSION, NS_, BS_, BU_, BO_, SG_, CM_, VAL_ and BA_ keywords.</li>
+<li>cantools, the Python library for CAN database files. Check the API for the installed version.</li>
+<li>python-can, the Python interface library for CAN buses. Check the keyword names for the installed version.</li>
+<li>Linux SocketCAN and the can-utils package (candump, cansend). Check the version shipped with your distribution.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='further-reading'>Further reading</h2>
+<p>For a first pass through the protocol, read the standard sections on frames and arbitration, then the Bosch CAN 2.0 specification. For a design with real-time deadlines, read the Tindell, Hansson and Wellings paper. For diagnostics and security, read ISO 14229-1 and the AUTOSAR SecOC specification.</p>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which document defines the CAN FD DLC table and the FDF and BRS bits?</summary>
+<p>The Bosch CAN FD specification, version 1.0 (2012), and ISO 11898-1:2015, which includes CAN FD.</p>
+</details>
+<details>
+<summary>Where should you check the bit timing and bus length limits for a specific design?</summary>
+<p>The controller and transceiver datasheets for the exact parts, together with the current edition of ISO 11898-2 for the physical layer.</p>
+</details>
+<details>
+<summary>Which document gives the worst-case frame length formula on this site?</summary>
+<p>The Tindell, Hansson and Wellings paper of 1994, on response times for CAN.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<p>This page is the bibliography for the whole site. Individual topic pages list the sources for their own content. Editions and document numbers change, so check the current version of each source before design or test work. Back to the <a href='../index.html'>home page</a>, or see the <a href='glossary.html'>glossary</a> and <a href='practice.html'>practice problems</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

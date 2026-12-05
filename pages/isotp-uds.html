@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>17c. ISO-TP and UDS | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>17c. ISO-TP and UDS</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Name the four ISO-TP frame types (SF, FF, CF, FC) and give the byte layout of each.</li>
+<li>Segment a payload larger than 7 bytes into a first frame, consecutive frames and flow control, and count the bytes in each frame.</li>
+<li>Explain the flow control parameters (status, block size, STmin) and what each one controls on the sender.</li>
+<li>Read a UDS request and its positive and negative responses from raw hex bytes.</li>
+<li>Describe the diagnostic session and security access concepts and why they exist.</li>
+<li>Trace a typical diagnostic exchange on CAN IDs 0x7E0 and 0x7E8.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='overview'>Why a transport layer is needed</h2>
+<p>A classic CAN frame carries at most 8 data bytes. Diagnostic requests and responses often carry more, such as a VIN or a flash block. ISO 15765-2 (ISO-TP) sits above the CAN data link and splits a message into CAN frames, then reassembles it at the receiver. ISO 14229-1 (UDS) defines what the bytes mean. ISO-TP does not care about the service; UDS does not care how the bytes were carried.</p>
+<p>ISO-TP is the transport used by OBD-II CAN (ISO 15765-4) and by most UDS tools on passenger cars. Other transports exist, such as DoIP over Ethernet, but this page covers the CAN case.</p>
+</section>
+
+<section>
+<h2 id='frame-types'>ISO-TP frame types</h2>
+<p>Every ISO-TP CAN frame starts with a protocol control information (PCI) field. The high nibble of the first byte selects the frame type.</p>
+<table>
+<thead><tr><th>Type</th><th>High nibble of byte 0</th><th>Name</th><th>Purpose</th></tr></thead>
+<tbody>
+<tr><td>SF</td><td>0</td><td>Single frame</td><td>Whole message in one CAN frame, up to 7 bytes (classic CAN)</td></tr>
+<tr><td>FF</td><td>1</td><td>First frame</td><td>Starts a multi-frame message and gives the total length</td></tr>
+<tr><td>CF</td><td>2</td><td>Consecutive frame</td><td>Carries the rest of the data, numbered 0 to 15 (wraps)</td></tr>
+<tr><td>FC</td><td>3</td><td>Flow control</td><td>Receiver tells the sender to continue, wait or abort</td></tr>
+</tbody>
+</table>
+
+<h3 id='sf-layout'>Single frame (SF) byte layout</h3>
+<p>Byte 0 holds the high nibble 0 and the low nibble SF_DL, the payload length (1 to 7). Bytes 1 to SF_DL hold the payload. Remaining bytes are padding. Padding values vary by ECU and tool (0xAA, 0x55 and 0x00 are all seen; verify against your ECU documentation).</p>
+
+<h3 id='ff-layout'>First frame (FF) byte layout</h3>
+<p>The first frame uses 12 bits for the total length: the low nibble of byte 0 and all of byte 1. That gives lengths up to 4095 bytes. Bytes 2 to 7 carry the first 6 data bytes. Messages longer than 4095 bytes need the extended 32-bit length form, which is not covered here.</p>
+
+<h3 id='cf-layout'>Consecutive frame (CF) byte layout</h3>
+<p>Byte 0 holds the high nibble 2 and a 4-bit sequence number SN. The first CF has SN 1, the next SN 2, and so on. SN wraps from 15 back to 0. Bytes 1 to 7 carry up to 7 data bytes. The receiver checks the SN, and a gap or repeat means the message is corrupted.</p>
+
+<h3 id='fc-layout'>Flow control (FC) byte layout</h3>
+<p>Byte 0 holds the high nibble 3 and the flow status FS: 0 means continue to send (CTS), 1 means wait (WAIT), 2 means overflow (abort). Byte 1 is the block size BS, the number of CFs the sender may send before it needs another FC. A block size of 0 means no further FC is needed. Byte 2 is STmin, the minimum gap between CFs. In ISO 15765-2, values 0x00 to 0x7F mean milliseconds, and values 0xF1 to 0xF9 mean 100 to 900 microseconds. Check the edition you use, because the exact encoding is version-dependent.</p>
+</section>
+
+<section>
+<h2 id='segmentation'>Segmentation of messages over 8 bytes</h2>
+<p>A message fits in a single frame only if its length is 7 bytes or less. A message of 8 bytes already needs multi-frame transfer, so an 8-byte payload becomes an FF of 6 data bytes plus one CF of 2 data bytes. The sender then waits for an FC before it sends the CF, unless flow control is not needed.</p>
+<p>Sequence of a multi-frame transfer:</p>
+<pre class='diagram'>
+Sender (tester)                          Receiver (ECU)
+  FF  (total length, 6 data bytes) --&gt;
+                                   &lt;--  FC  (CTS, BS, STmin)
+  CF SN=1 (7 data bytes)           --&gt;
+  CF SN=2 (7 data bytes)           --&gt;
+  ...                              
+</pre>
+<p>The receiver sends the FC after it receives the FF. The sender may not send more CFs than the block size allows, and it must keep the STmin gap between frames.</p>
+
+<div class='example'>
+<h3 id='worked-20-byte'>Worked example: a 20-byte message</h3>
+<p>Payload: bytes 01 02 03 ... 14 (hexadecimal), 20 bytes in total. Sender on CAN ID 0x7E0, receiver on 0x7E8.</p>
+<ol>
+<li><strong>FF.</strong> Length field: 20 = 0x014. Byte 0 = 0x10 (type 1 in the high nibble, length high nibble 0). Byte 1 = 0x14. Data: 01 02 03 04 05 06, which is 6 bytes. Frame: <code>10 14 01 02 03 04 05 06</code>. Bytes remaining after FF: 20 - 6 = 14.</li>
+<li><strong>FC from receiver.</strong> Continue to send, block size 0, STmin 0 ms: <code>30 00 00</code>.</li>
+<li><strong>CF with SN 1.</strong> Carries min(7, 14) = 7 bytes: 07 to 0D. Byte 0 = 0x21. Frame: <code>21 07 08 09 0A 0B 0C 0D</code>. Remaining: 14 - 7 = 7.</li>
+<li><strong>CF with SN 2.</strong> Carries min(7, 7) = 7 bytes: 0E to 14. Byte 0 = 0x22. Frame: <code>22 0E 0F 10 11 12 13 14</code>. Remaining: 7 - 7 = 0. Transfer complete.</li>
+</ol>
+<p>Check: 6 (FF) + 7 (CF1) + 7 (CF2) = 20 bytes, matching the length field. The number of CFs is ceil(14 / 7) = 2.</p>
+</div>
+
+<h3 id='flow-control-params'>Flow control parameters in practice</h3>
+<p>Block size controls how often the sender stops for a new FC. With BS = 0, the sender sends all remaining CFs without waiting. With BS = 4, the sender sends four CFs and then waits for the next FC. STmin protects a slow receiver from bursts. A WAIT status asks the sender to pause and send another FC later. The receiver's timeouts (N_Bs on the sender side and N_Cr on the receiver side) abort the transfer if a frame does not arrive in time. Typical timeout values are in the 1000 ms range, but the value is set by the ECU and tool configuration (verify).</p>
+</section>
+
+<section>
+<h2 id='uds'>UDS (ISO 14229-1)</h2>
+<h3 id='uds-format'>Request and response format</h3>
+<p>A UDS request begins with a service identifier (SID). The payload that follows depends on the service. A positive response repeats the request service with 0x40 added to the SID. A negative response has three bytes: 0x7F, the requested SID, and a negative response code (NRC).</p>
+<table>
+<thead><tr><th>Message</th><th>Byte layout</th></tr></thead>
+<tbody>
+<tr><td>Request</td><td>SID, then parameters</td></tr>
+<tr><td>Positive response</td><td>SID + 0x40, then response data</td></tr>
+<tr><td>Negative response</td><td>0x7F, requested SID, NRC</td></tr>
+</tbody>
+</table>
+
+<h3 id='uds-services'>Key services</h3>
+<table>
+<thead><tr><th>SID</th><th>Service</th><th>Typical use</th></tr></thead>
+<tbody>
+<tr><td>0x10</td><td>DiagnosticSessionControl</td><td>Change to default, programming or extended session</td></tr>
+<tr><td>0x11</td><td>ECUReset</td><td>Reset the ECU</td></tr>
+<tr><td>0x14</td><td>ClearDiagnosticInformation</td><td>Clear stored DTCs</td></tr>
+<tr><td>0x19</td><td>ReadDTCInformation</td><td>Read stored fault codes and status</td></tr>
+<tr><td>0x22</td><td>ReadDataByIdentifier</td><td>Read data such as the VIN, by 2-byte DID</td></tr>
+<tr><td>0x27</td><td>SecurityAccess</td><td>Seed and key exchange to unlock protected functions</td></tr>
+<tr><td>0x2E</td><td>WriteDataByIdentifier</td><td>Write data by DID</td></tr>
+<tr><td>0x31</td><td>RoutineControl</td><td>Start, stop or read a routine (for example, erase memory)</td></tr>
+<tr><td>0x34</td><td>RequestDownload</td><td>Begin a data download, such as flashing</td></tr>
+<tr><td>0x36</td><td>TransferData</td><td>Send a block of data</td></tr>
+<tr><td>0x37</td><td>RequestTransferExit</td><td>End a data transfer</td></tr>
+<tr><td>0x3E</td><td>TesterPresent</td><td>Keep a non-default session alive</td></tr>
+<tr><td>0x85</td><td>ControlDTCSetting</td><td>Enable or disable DTC storage</td></tr>
+</tbody>
+</table>
+
+<h3 id='nrc'>Negative response codes</h3>
+<table>
+<thead><tr><th>NRC</th><th>Name</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>0x12</td><td>subFunctionNotSupported</td><td>The sub-function is not implemented</td></tr>
+<tr><td>0x13</td><td>incorrectMessageLengthOrInvalidFormat</td><td>Wrong length or layout</td></tr>
+<tr><td>0x22</td><td>conditionsNotCorrect</td><td>ECU state does not allow the request</td></tr>
+<tr><td>0x31</td><td>requestOutOfRange</td><td>DID or parameter is not valid</td></tr>
+<tr><td>0x33</td><td>securityAccessDenied</td><td>Service needs an unlocked security level</td></tr>
+<tr><td>0x35</td><td>invalidKey</td><td>The key sent in SecurityAccess is wrong</td></tr>
+<tr><td>0x78</td><td>requestCorrectlyReceivedResponsePending</td><td>Request accepted, the answer comes later</td></tr>
+</tbody>
+</table>
+<p>NRC 0x78 is not a failure. The ECU sends it to extend the wait, and the tester must keep listening for the final response.</p>
+
+<h3 id='sessions-security'>Sessions and security access</h3>
+<p>UDS defines diagnostic sessions. The default session (0x01) allows read-only services. The programming session (0x02) allows flashing, and the extended diagnostic session (0x03) allows most actuator tests and writes. Services are gated by session, so a request that is valid in one session may return 0x7F with NRC 0x7E or 0x7F in another (verify the NRC list for your ECU). A session change ends after a timeout unless the tester sends TesterPresent (0x3E).</p>
+<p>SecurityAccess (0x27) protects sensitive services. The tester requests a seed at an odd level (for example 0x01). The ECU returns a seed. The tester computes a key with a method that the manufacturer keeps secret, and sends it at the next even level (0x02). If the key matches, the ECU unlocks the level. The key algorithm is not part of the standard, so tools need the ECU-specific method.</p>
+</section>
+
+<section>
+<h2 id='example-exchange'>Example exchange on CAN IDs 0x7E0 and 0x7E8</h2>
+<p>The identifiers 0x7E0 for the tester request and 0x7E8 for the ECU response are a common convention for OBD and UDS on powertrain ECUs. They are typical values, not mandated by the standard. Many manufacturers use other IDs.</p>
+<p>All frames below are single frames, so they fit in one CAN frame each. Padding is omitted for clarity, and the byte values are illustrative.</p>
+<pre><code>Target platform: classic CAN 2.0, 11-bit IDs. Bytes shown in hex.
+
+Step  CAN ID  Data bytes                 Meaning
+----  ------  -------------------------  ---------------------------------
+1     0x7E0   02 10 03                   SF, 2 bytes: DiagnosticSessionControl, extended session
+2     0x7E8   06 50 03 00 32 01 F4       SF, 6 bytes: positive response, session 0x03 active,
+                                         P2server 50 ms (0x0032), P2*server 5000 ms (0x01F4 x 10 ms)
+3     0x7E0   02 27 01                   SF: SecurityAccess, requestSeed level 0x01
+4     0x7E8   06 67 01 AB CD 12 34       SF: positive response, seed AB CD 12 34
+5     0x7E0   06 27 02 xx xx xx xx       SF: sendKey level 0x02 (xx = key from ECU-specific algorithm)
+6     0x7E8   7F 27 35                   SF, 3 bytes: negative response, invalidKey (NRC 0x35)
+7     0x7E0   02 3E 00                   SF: TesterPresent
+8     0x7E8   02 7E 00                   SF: positive response (0x3E + 0x40 = 0x7E)
+</code></pre>
+<p>Byte 0 of each frame is the ISO-TP PCI. For example, <code>02</code> means an SF of 2 bytes. The positive response to step 1 has PCI 0x06 because the payload is 6 bytes (50 03 00 32 01 F4). In the negative response to step 6, the payload is 7F 27 35, so PCI is 0x03.</p>
+
+<div class='example'>
+<h3 id='worked-pci'>Worked example: PCI and length for a response</h3>
+<p>Formula: PCI for a single frame = payload length in bytes (the high nibble is 0).</p>
+<p>Substitution: payload for step 2 is 50 03 00 32 01 F4, which has 6 bytes.</p>
+<p>Result: PCI = 0x06, so the frame is <code>06 50 03 00 32 01 F4</code>, 7 bytes on the wire.</p>
+<p>Check the 0x7F negative response of step 6 the same way: payload 7F 27 35 has 3 bytes, so PCI = 0x03.</p>
+</div>
+
+<h3 id='sf-code'>Code: building an ISO-TP single frame</h3>
+<p>Target platform: Python 3, producing the 8-byte payload of a classic CAN frame. This is a sketch for learning the byte layout, not a complete ISO-TP stack.</p>
+<pre><code>def isotp_single_frame(payload: bytes, pad: int = 0xAA) -&gt; bytes:
+    """Return the 8-byte data field of an ISO-TP single frame."""
+    if not 1 &lt;= len(payload) &lt;= 7:
+        raise ValueError("single frame carries 1 to 7 bytes")
+    pci = len(payload)                      # high nibble 0, low nibble SF_DL
+    frame = bytes([pci]) + payload
+    return frame + bytes([pad]) * (8 - len(frame))
+
+# UDS ReadDataByIdentifier (0x22) for DID 0xF190 (VIN)
+req = isotp_single_frame(bytes([0x22, 0xF1, 0x90]))
+print(req.hex(' '))   # 03 22 f1 90 aa aa aa aa
+</code></pre>
+<p>Expected output: <code>03 22 f1 90 aa aa aa aa</code>. The PCI 0x03 is the payload length, and the 0xAA padding is one common choice.</p>
+
+<h3 id='sf-diagram'>Diagram: single frame and multi-frame byte layout</h3>
+<pre class='diagram'>
+Single frame (SF), 8-byte data field:
++------+----+----+----+----+----+----+----+----+
+| 0x0L | D1 | D2 | D3 | D4 | D5 | D6 | D7 |    L = length 1..7
++------+----+----+----+----+----+----+----+----+
+
+First frame (FF):
++------+------+----+----+----+----+----+----+
+| 0x1H | LL   | D1 | D2 | D3 | D4 | D5 | D6 |    12-bit length = H (nibble) LL (byte)
++------+------+----+----+----+----+----+----+
+
+Consecutive frame (CF):
++------+----+----+----+----+----+----+----+----+
+| 0x2N | D1 | D2 | D3 | D4 | D5 | D6 | D7 |    N = sequence number 0..15
++------+----+----+----+----+----+----+----+----+
+
+Flow control (FC):
++------+----+------+----+----+----+----+----+----+
+| 0x3S | BS | STmin|    |    |    |    |    |    |    S = status (0 CTS, 1 WAIT, 2 OVFLW)
++------+----+------+----+----+----+----+----+----+
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating a 0x78 response as a final answer. The tester must keep waiting, and a short timeout will abort a valid slow request.</li>
+<li>Using the wrong PCI length. A single frame with length 7 but only 6 payload bytes sends a bad frame, and many stacks reject it.</li>
+<li>Forgetting the sequence number wrap. SN goes 0 to 15 and then back to 0, so long transfers need modular counting.</li>
+<li>Ignoring STmin. Sending CFs back to back can overflow a slow ECU receive buffer even when the block size is 0.</li>
+<li>Assuming a single key works for every ECU. SecurityAccess algorithms are manufacturer-specific, and a key that works on one ECU fails on another.</li>
+<li>Assuming CAN IDs 0x7E0 and 0x7E8 on every vehicle. Check the ECU's diagnostic addressing in its documentation.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>A 12-byte payload is sent with ISO-TP over classic CAN. How many CFs follow the FF?</summary>
+<p>The FF carries 6 bytes, which leaves 6 bytes. One CF carries up to 7 bytes, so one CF is enough. Answer: 1 CF with SN 1, carrying 6 bytes.</p>
+</details>
+<details>
+<summary>What is the PCI byte of a single frame that carries 4 payload bytes?</summary>
+<p>The high nibble is 0 for SF, and the low nibble is the length 4. Answer: 0x04.</p>
+</details>
+<details>
+<summary>What does a flow control frame with status WAIT (1) ask the sender to do?</summary>
+<p>It asks the sender to pause and not send more CFs until another FC arrives. The sender must not treat WAIT as an error, but it must not exceed the wait limit configured on the stack.</p>
+</details>
+<details>
+<summary>In a positive response to ReadDataByIdentifier (0x22), what is the response SID?</summary>
+<p>The positive response SID is 0x22 + 0x40 = 0x62. The first byte of the response is 0x62, then the DID and data.</p>
+</details>
+<details>
+<summary>Why does UDS use a session concept instead of allowing every service at all times?</summary>
+<p>Sessions limit risky services such as flashing and actuator control to states where they are safe, and they add a second check beyond security access. Answer: safety and access control. Services are gated by the current session.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 15765-2, Road vehicles: Diagnostic communication over Controller Area Network (DoCAN), Part 2: Transport protocol and network layer services.</li>
+<li>ISO 15765-4, Road vehicles: Diagnostic communication over CAN (DoCAN), Part 4: Requirements for emissions-related systems (OBD CAN addressing).</li>
+<li>ISO 14229-1, Road vehicles: Unified diagnostic services (UDS), Part 1: Specification and requirements.</li>
+<li>ISO 11898-1, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling.</li>
+</ul>
+<p>Related pages: <a href='canopen.html'>CANopen</a>, <a href='j1939.html'>SAE J1939</a>, <a href='security.html'>Security</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

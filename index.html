@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>CAN Bus: Advanced Study Guide | CAN Bus Study</title>
+<link rel='stylesheet' href='css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>CAN Bus: Advanced Study Guide</h1>
+
+<section>
+<h2 id='purpose'>Purpose</h2>
+<p>This site is a deep reference on Controller Area Network (CAN). It covers protocol internals, from frame formats, arbitration, bit stuffing, CRC-15 and error handling to bit timing. It then moves down to the physical layer, transceivers, connectors and wiring. It also covers CAN FD and CAN XL, higher-layer protocols such as CANopen, SAE J1939 and ISO-TP with UDS, tools, debugging, testing and security.</p>
+</section>
+
+<section>
+<h2 id='how-to-use'>How to use this site</h2>
+<ul>
+<li><strong>Search:</strong> the box at the top of each page finds topics and section headings across the site. Press Escape to clear it.</li>
+<li><strong>Theme toggle:</strong> the button at the top of each page switches between light and dark mode. Your choice is saved in this browser. Until you choose, the site follows your system setting.</li>
+<li><strong>Sidebar:</strong> the left menu lists every page grouped by subject. The current page is highlighted. On narrow screens, use the Menu button to open it.</li>
+<li><strong>Interactive tools:</strong> the bit-timing calculator and the CRC-15 and bit-stuffing demo let you test values from the chapters.</li>
+<li><strong>Practice problems:</strong> the practice page gives exercises on the material in the chapters.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='reading-order'>Suggested reading order</h2>
+<ol>
+<li><a href='pages/intro-history.html'>1. Introduction and history</a></li>
+<li><a href='pages/fundamentals.html'>2. Fundamentals</a></li>
+<li><a href='pages/osi-model.html'>3. OSI/ISO model mapping</a></li>
+<li><a href='pages/standards.html'>4. Standards and specifications</a></li>
+<li><a href='pages/frame-formats.html'>5. Frame formats</a></li>
+<li><a href='pages/frame-types.html'>6. Frame types</a></li>
+<li><a href='pages/arbitration.html'>7. Arbitration</a></li>
+<li><a href='pages/bit-stuffing.html'>8. Bit stuffing</a></li>
+<li><a href='pages/error-detection.html'>9. Error detection and CRC-15</a></li>
+<li><a href='pages/fault-confinement.html'>10. Error handling and fault confinement</a></li>
+<li><a href='pages/bit-timing.html'>11. Bit timing and synchronization</a></li>
+<li><a href='pages/physical-layer.html'>12. Physical layer</a></li>
+<li><a href='pages/transceivers-controllers.html'>13. Transceivers and controllers</a></li>
+<li><a href='pages/connectors-wiring.html'>14. Connectors and wiring</a></li>
+<li><a href='pages/can-fd.html'>15. CAN FD</a></li>
+<li><a href='pages/can-xl.html'>16. CAN XL</a></li>
+<li><a href='pages/canopen.html'>17a. CANopen</a></li>
+<li><a href='pages/j1939.html'>17b. SAE J1939</a></li>
+<li><a href='pages/isotp-uds.html'>17c. ISO-TP and UDS</a></li>
+<li><a href='pages/other-protocols.html'>17d. NMEA 2000, DeviceNet, AUTOSAR, TTCAN and FlexRay</a></li>
+<li><a href='pages/automotive-architecture.html'>18. Automotive network architecture</a></li>
+<li><a href='pages/message-design-dbc.html'>19. Message design and DBC</a></li>
+<li><a href='pages/tools-hardware.html'>20. Tools and hardware</a></li>
+<li><a href='pages/debugging.html'>21. Debugging and troubleshooting</a></li>
+<li><a href='pages/testing-validation.html'>22. Testing and validation</a></li>
+<li><a href='pages/security.html'>23. Security</a></li>
+<li><a href='pages/design-checklist.html'>24. Design checklist and best practices</a></li>
+<li><a href='pages/tools-bit-timing.html'>Interactive: bit-timing calculator</a></li>
+<li><a href='pages/tools-crc-stuffing.html'>Interactive: CRC-15 and bit-stuffing demo</a></li>
+<li><a href='pages/glossary.html'>25. Glossary</a></li>
+<li><a href='pages/practice.html'>26. Practice problems</a></li>
+<li><a href='pages/references.html'>27. Bibliography and further reading</a></li>
+</ol>
+</section>
+
+<section>
+<h2 id='topic-index'>Topic index</h2>
+
+<h3 id='index-foundations'>Foundations</h3>
+<ul>
+<li><a href='pages/intro-history.html'>1. Introduction and history</a></li>
+<li><a href='pages/fundamentals.html'>2. Fundamentals</a></li>
+<li><a href='pages/osi-model.html'>3. OSI/ISO model mapping</a></li>
+<li><a href='pages/standards.html'>4. Standards and specifications</a></li>
+</ul>
+
+<h3 id='index-frames-arbitration'>Frames and arbitration</h3>
+<ul>
+<li><a href='pages/frame-formats.html'>5. Frame formats</a></li>
+<li><a href='pages/frame-types.html'>6. Frame types</a></li>
+<li><a href='pages/arbitration.html'>7. Arbitration</a></li>
+<li><a href='pages/bit-stuffing.html'>8. Bit stuffing</a></li>
+<li><a href='pages/error-detection.html'>9. Error detection and CRC-15</a></li>
+<li><a href='pages/fault-confinement.html'>10. Error handling and fault confinement</a></li>
+<li><a href='pages/bit-timing.html'>11. Bit timing and synchronization</a></li>
+</ul>
+
+<h3 id='index-physical-layer'>Physical layer and hardware</h3>
+<ul>
+<li><a href='pages/physical-layer.html'>12. Physical layer</a></li>
+<li><a href='pages/transceivers-controllers.html'>13. Transceivers and controllers</a></li>
+<li><a href='pages/connectors-wiring.html'>14. Connectors and wiring</a></li>
+</ul>
+
+<h3 id='index-newer-generations'>Newer generations</h3>
+<ul>
+<li><a href='pages/can-fd.html'>15. CAN FD</a></li>
+<li><a href='pages/can-xl.html'>16. CAN XL</a></li>
+</ul>
+
+<h3 id='index-higher-layer'>Higher-layer protocols</h3>
+<ul>
+<li><a href='pages/canopen.html'>17a. CANopen</a></li>
+<li><a href='pages/j1939.html'>17b. SAE J1939</a></li>
+<li><a href='pages/isotp-uds.html'>17c. ISO-TP and UDS</a></li>
+<li><a href='pages/other-protocols.html'>17d. NMEA 2000, DeviceNet, AUTOSAR, TTCAN and FlexRay</a></li>
+</ul>
+
+<h3 id='index-automotive-data'>Automotive and data</h3>
+<ul>
+<li><a href='pages/automotive-architecture.html'>18. Automotive network architecture</a></li>
+<li><a href='pages/message-design-dbc.html'>19. Message design and DBC</a></li>
+</ul>
+
+<h3 id='index-tools-operations'>Tools and operations</h3>
+<ul>
+<li><a href='pages/tools-hardware.html'>20. Tools and hardware</a></li>
+<li><a href='pages/debugging.html'>21. Debugging and troubleshooting</a></li>
+<li><a href='pages/testing-validation.html'>22. Testing and validation</a></li>
+<li><a href='pages/security.html'>23. Security</a></li>
+<li><a href='pages/design-checklist.html'>24. Design checklist and best practices</a></li>
+<li><a href='pages/tools-bit-timing.html'>Interactive: bit-timing calculator</a></li>
+<li><a href='pages/tools-crc-stuffing.html'>Interactive: CRC-15 and bit-stuffing demo</a></li>
+</ul>
+
+<h3 id='index-reference'>Reference</h3>
+<ul>
+<li><a href='pages/glossary.html'>25. Glossary</a></li>
+<li><a href='pages/practice.html'>26. Practice problems</a></li>
+<li><a href='pages/references.html'>27. Bibliography and further reading</a></li>
+</ul>
+</section>
+
+<section>
+<h2 id='accuracy-note'>Accuracy note</h2>
+<p>Timing limits, bus lengths, electrical levels, error counter thresholds and maximum payload or data rates depend on the controller, the transceiver and the version of the standard in use. Check the official specifications, such as ISO 11898 and the relevant CiA, SAE and ISO documents, before relying on any value in a design or test.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='js/nav.js'></script>
+<script src='js/search-index.js'></script>
+<script src='js/main.js'></script>
+</body>
+</html>

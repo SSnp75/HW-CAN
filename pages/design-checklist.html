@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>24. Design checklist and best practices | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>24. Design checklist and best practices</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Choose a bit rate from the required bus length, and check the choice against the stub and node limits.</li>
+<li>Place terminators correctly and check the bus with a resistance measurement.</li>
+<li>Set bit timing with a sample point and SJW that suit the nodes on the bus.</li>
+<li>Estimate the bus load and the worst-case latency of each message before the design is frozen.</li>
+<li>Assign identifiers by priority and plan the error handling for each node.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='bit-rate-length'>Choosing the bit rate from the bus length</h2>
+<p>The bit rate sets the longest bus that works reliably. The table gives approximate maximum lengths from CAN guidance. The actual limit depends on the cable, the transceiver and the node count, so treat each value as a starting point to verify with the datasheets.</p>
+<table>
+<thead><tr><th>Bit rate</th><th>Approximate maximum bus length</th></tr></thead>
+<tbody>
+<tr><td>1 Mbit/s</td><td>about 25 m (some sources give 40 m)</td></tr>
+<tr><td>800 kbit/s</td><td>50 m</td></tr>
+<tr><td>500 kbit/s</td><td>100 m</td></tr>
+<tr><td>250 kbit/s</td><td>250 m</td></tr>
+<tr><td>125 kbit/s</td><td>500 m</td></tr>
+<tr><td>50 kbit/s</td><td>1000 m</td></tr>
+<tr><td>20 kbit/s</td><td>2500 m</td></tr>
+<tr><td>10 kbit/s</td><td>5000 m</td></tr>
+</tbody>
+</table>
+
+<div class='example'>
+<h3 id='example-rate-choice'>Worked example: a 60 m bus</h3>
+<p>Given: a bus of 60 m with 20 nodes. The design needs the highest rate that the length allows.</p>
+<ol>
+<li>1 Mbit/s allows about 25 m. 60 m is too long.</li>
+<li>800 kbit/s allows 50 m. 60 m is too long.</li>
+<li>500 kbit/s allows 100 m. 60 m fits with margin.</li>
+<li>Check the node count. Classic transceivers have a unit load of 1 and support about 32 nodes. Some newer transceivers have a unit load of 1/8 and support about 256 nodes (verify the part).</li>
+</ol>
+<p>Result: choose 500 kbit/s. The bus is then within the table, and the node count is within the classic limit if the transceivers have unit load 1.</p>
+</div>
+
+<h2 id='stubs'>Stub length</h2>
+<p>A stub is the short wire from the main bus to a node. At high bit rates, a stub adds reflections and delays that shrink the margin of the sample point. The stub must be very short at 1 Mbit/s, about 0.3 m or less (verify the figure for your cable and transceiver). Route nodes so that the drop is short, or use a daisy chain with the nodes on the main bus line.</p>
+
+<h2 id='termination'>Termination</h2>
+<p>Place a 120 ohm terminator at each physical end of the bus, and no other terminator on the bus. Check the bus with the resistance test on the tools page: about 60 ohm with the bus unpowered. A node with an internal terminator must be placed at an end and must have its terminator switched in only there.</p>
+
+<h2 id='bit-timing-settings'>Bit timing settings</h2>
+<p>Choose the sample point between 75 and 87.5 percent for the nominal bit. Keep the same bit rate and sample point on every node, or arbitration fails. Use an SJW that is no larger than the smaller of Phase_Seg1 and Phase_Seg2. The bit-timing calculator on the site checks these rules for a given set of values.</p>
+<p>Controller registers often store values minus one. The register settings in the reference manual are not always the same as the segment lengths used in the calculation, so check the mapping before writing code.</p>
+
+<h2 id='load-latency'>Bus load and latency</h2>
+<p>Estimate the bus load before the design is frozen. Add the frame rate of each message, multiply by the worst-case frame length, and divide by the bit rate. A load above 50 percent leaves little room for growth and for error retransmission, so most projects set a lower target. The worst-case frame length for a standard 8-byte frame is 135 bits, from the Tindell, Hansson and Wellings formula on the frame formats page.</p>
+
+<div class='example'>
+<h3 id='example-load-budget'>Worked example: load budget for a 500 kbit/s bus</h3>
+<p>Given: 40 messages of 8 bytes each, every 10 ms, on 500 kbit/s.</p>
+<ol>
+<li>Frame rate per message = 1 / 10 ms = 100 frames per second.</li>
+<li>Total frame rate = 40 x 100 = 4000 frames per second.</li>
+<li>Bits per second = 4000 x 135 = 540,000 bits per second.</li>
+<li>Load = 540,000 / 500,000 x 100 = 108 percent.</li>
+</ol>
+<p>Result: the design cannot be built at that rate. Options are a higher bit rate (CAN FD data phase), fewer messages, longer periods, or a second bus. Each option changes the load budget, so repeat the calculation for the new design.</p>
+</div>
+
+<h2 id='identifiers'>Identifier and priority assignment</h2>
+<p>In arbitration, the lower identifier wins. Assign the lowest identifiers to the messages that need the lowest latency, such as safety or control messages. Leave gaps in the numbering so that new messages can be added without changing the priority of existing ones. Document the identifier map in a database file, such as a DBC, and keep it under version control.</p>
+
+<h2 id='error-plan'>Error handling plan</h2>
+<p>Each node needs a plan for its error states. Decide what the application does when a node goes error-passive or bus-off, how it reports the state, and whether it restarts itself. A node that restarts in a loop can keep the bus busy. Use a back-off delay between restarts and log each event with its counter values.</p>
+
+<h2 id='diagram-design'>Diagram: a checked bus</h2>
+<pre class='diagram'>
+ 120 ohm                                                    120 ohm
+ |--[ R ]---+------------+-------------+----------------+--[ R ]--|
+            |            |             |                |
+         stub &lt; 0.3 m  stub &lt; 0.3 m   stub &lt; 0.3 m    stub &lt; 0.3 m  (at 1 Mbit/s)
+            |            |             |                |
+          node 1       node 2        node 3          node 4
+
+ Bus length: 60 m at 500 kbit/s (table limit 100 m)
+ Bit timing: same rate and sample point on every node
+ Load: calculated worst case below the project limit
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Choosing the bit rate from the node count alone. Bus length often limits the rate first.</li>
+<li>Fitting a terminator at every node. The bus then sees three or more terminators in parallel, and the reflections change.</li>
+<li>Using a long stub for a node at 1 Mbit/s. The stub can cause errors that look like software faults.</li>
+<li>Mixing sample points across nodes. Arbitration and data then fail on some frames only.</li>
+<li>Planning load with typical frame lengths. Use the worst case, because stuffing and error retransmission add bits.</li>
+<li>Leaving the restart behaviour of a bus-off node undefined. The node can then cycle and hold the bus busy.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>A bus is 80 m long. Is 500 kbit/s acceptable?</summary>
+<p>Yes, by the table. 500 kbit/s allows about 100 m, so 80 m is within the limit. 800 kbit/s allows only 50 m, so it is not acceptable.</p>
+</details>
+<details>
+<summary>How many terminators are needed on a bus with two physical ends?</summary>
+<p>Two, one 120 ohm terminator at each end. The measured resistance between CANH and CANL is about 60 ohm.</p>
+</details>
+<details>
+<summary>Forty 8-byte messages each run at 100 frames per second on a 1 Mbit/s bus. What is the load?</summary>
+<p>4000 frames per second x 135 bits = 540,000 bits per second. 540,000 / 1,000,000 x 100 = 54 percent.</p>
+</details>
+<details>
+<summary>Why leave gaps in the identifier numbering?</summary>
+<p>New messages can take an unused identifier with a chosen priority. Existing messages keep their priority, so the design does not need a full renumbering.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>CiA 301, CANopen application layer and communication profile. Source of the bus length and cabling guidance used in the table.</li>
+<li>CiA 303-1, Cabling and connector pin assignment. Source of the cable and connector guidance.</li>
+<li>ISO 11898-2:2016, Road vehicles: Controller area network (CAN), Part 2: High-speed medium access unit. Source of the termination and physical layer rules.</li>
+<li>K. Tindell, H. Hansson and A. Wellings, "Analysing real-time communications: controller area network (CAN)", IEEE Real-Time Systems Symposium, 1994. Source of the worst-case frame length formula.</li>
+<li>Transceiver and controller datasheets for the exact parts in the design.</li>
+</ul>
+<p>Related pages: <a href='physical-layer.html'>physical layer</a>, <a href='connectors-wiring.html'>connectors and wiring</a>, <a href='bit-timing.html'>bit timing</a>, <a href='testing-validation.html'>testing and validation</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>23. Security | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>23. Security</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain why classic CAN has no built-in sender authentication, and what an attacker on the bus can do as a result.</li>
+<li>Describe how gateway filtering and firewalling reduce the reach of a compromised node.</li>
+<li>Explain what a message authentication code (MAC) and a freshness value protect against, and what they do not.</li>
+<li>Describe the UDS session and SecurityAccess mechanisms and the response codes they return.</li>
+<li>Estimate how hard a truncated MAC is to guess, using the length of the tag.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='no-authentication'>Why CAN has no built-in security</h2>
+<p>A classic CAN frame carries an identifier, a DLC and up to 8 data bytes. It has no source address and no sender key. Every node on the bus receives every frame, and any node can transmit any identifier. The arbitration rules set the order of frames, not their origin. A compromised node, or a device plugged into the diagnostic connector, can therefore send a frame that other nodes accept as genuine.</p>
+<p>The CAN data link does give integrity against random noise. The CRC-15 detects most bit errors, as described on the error detection page. The CRC is not a security feature, because anyone can compute it for any data.</p>
+
+<h2 id='threat-model'>Threats and what they change</h2>
+<ul>
+<li><strong>Spoofing:</strong> a node sends a message with an identifier it does not own, such as a speed or brake value.</li>
+<li><strong>Replay:</strong> a node records valid frames and sends them again later, for example to repeat an unlock command.</li>
+<li><strong>Flooding:</strong> a node sends high-priority frames so often that lower-priority messages miss their deadlines. This is a denial of service on the bus.</li>
+<li><strong>Diagnostic misuse:</strong> a tester reaches protected services through the diagnostic channel, for example to change calibration or flash firmware.</li>
+</ul>
+<p>Each threat needs a different defence. Segmentation and gateway rules limit where a spoofed or flooding node can reach. Authentication and freshness limit spoofing and replay on a segment. Session control and access control limit diagnostic misuse.</p>
+
+<h2 id='segmentation'>Segmentation and gateway firewalls</h2>
+<p>The first defence is to keep the bus small. Each domain runs its own CAN segment, and a gateway passes only the traffic that the other domain needs. The gateway acts as a firewall, which means it drops frames the rules do not allow, even if the destination would accept them. The automotive architecture page describes the gateway functions in more detail.</p>
+<pre class='diagram'>
+ Infotainment  --&gt;  [ gateway firewall ]  --&gt;  Body CAN  --&gt;  door ECU
+   (untrusted)       allow list:                   (no rule allows
+                     - speed value only              diagnostics
+                     - rate limit on each ID         or flashing)
+                                                     |
+                                                     v
+                                                 Powertrain CAN
+                                                 (not reachable from body)
+</pre>
+<p>The allow list is the core of the rule set. A message that is not on the list never reaches the destination. Limits on rate and content add a second check against flooding.</p>
+
+<h2 id='secoc'>Authenticating messages with SecOC</h2>
+<p>The AUTOSAR module SecOC (secure onboard communication) adds a message authentication code (MAC) and a freshness value to each protected PDU. The receiver recomputes the MAC with a shared key and accepts the PDU only if the MAC matches and the freshness value is newer than the last accepted one. The MAC proves that the holder of the key sent the message. The freshness value stops replay of an old frame.</p>
+<p>A full-length MAC does not fit into an 8-byte classic CAN frame with useful data. SecOC therefore truncates the MAC and the freshness value. The truncated lengths are a design choice, and they set the strength of the check.</p>
+
+<div class='example'>
+<h3 id='example-mac-budget'>Worked example: a frame budget for SecOC</h3>
+<p>Given: an 8-byte frame, with 3 bytes of truncated MAC (24 bits) and 1 byte of truncated freshness (8 bits). These sizes are illustrative, not from a standard.</p>
+<ol>
+<li>Bytes left for application data = 8 - 3 - 1 = 4 bytes.</li>
+<li>Number of MAC values an attacker must guess for one frame = 2^24 = 16,777,216.</li>
+<li>Chance of a correct guess in one attempt = 1 / 16,777,216, which is about 6.0 x 10^-8.</li>
+<li>Freshness of 8 bits repeats after 256 messages. The receiver must handle the wrap, or it will reject valid frames or accept old ones.</li>
+</ol>
+<p>Result: a 24-bit MAC makes blind guessing very unlikely for one frame, but an attacker who sees many frames may still find ways to exploit a short freshness counter. Check the SecOC configuration for the freshness window and the truncation lengths you use.</p>
+</div>
+
+<h2 id='uds-security'>UDS session and security access</h2>
+<p>UDS, the diagnostic service set from ISO 14229-1, gates services by session and by security level. The default session allows read-only services. A programming session allows flashing, and an extended session allows most writes and actuator tests. A request valid in one session can be refused in another, so the ECU rejects it with a negative response.</p>
+<p>SecurityAccess (service 0x27) unlocks a protected level. The tester asks for a seed. The ECU returns a seed, the tester computes a key from it with a method the manufacturer keeps secret, and sends the key. If the key matches, the level unlocks. Common response codes are 0x33 securityAccessDenied, when the level is locked, and 0x35 invalidKey, when the key is wrong. Many ECUs also count failed attempts and add a delay after several failures. The codes for those cases are in ISO 14229-1 and should be checked there before use.</p>
+
+<div class='example'>
+<h3 id='example-key-space'>Worked example: key space and attempt limits</h3>
+<p>Given: a 2-byte seed-to-key method with an unknown algorithm. The key has 2 bytes, so there are 2^16 = 65,536 possible keys.</p>
+<ol>
+<li>Expected attempts to find a key by trial = 65,536 / 2 = 32,768, on average.</li>
+<li>If the ECU allows 3 attempts before a lockout delay, the expected number of lockout cycles is about 32,768 / 3, which is about 10,923.</li>
+<li>Result: a short key with an attempt limit is hard to find by trial, but the key length and the limit must be set by the ECU designer. A 2-byte key is too short for a secure design on its own.</li>
+</ol>
+<p>This example shows why the key length and the attempt limit matter together. It does not describe any real ECU.</p>
+</div>
+
+<h2 id='hardening'>Hardening checklist</h2>
+<ul>
+<li>Keep the diagnostic channel off the public bus, and gate it with session and security checks.</li>
+<li>Use a gateway allow list, with rate limits, between domains.</li>
+<li>Protect safety-relevant messages with a MAC and freshness, and manage the keys with a secure process.</li>
+<li>Disable test and programming services in the production build unless they are needed.</li>
+<li>Log rejected requests and failed security attempts, so that an attack can be seen.</li>
+</ul>
+
+<h2 id='diagram-trust'>Diagram: where trust starts</h2>
+<pre class='diagram'>
+ Trusted zone        Gateway         Less-trusted zone
+ +-----------+      +---------+      +-------------------+
+ | powertrain|------| filter  |------| infotainment,     |
+ | ECUs      |      | + MAC   |      | telematics, OBD   |
+ +-----------+      +---------+      +-------------------+
+                 ^ checks: allow list, rate limit, MAC and freshness
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating the CRC-15 as authentication. Anyone can compute a valid CRC for any data.</li>
+<li>Assuming a gateway is safe because it filters identifiers. A rule that allows a whole identifier range still passes a spoofed frame inside that range.</li>
+<li>Using a short MAC or a short freshness counter without checking the replay window.</li>
+<li>Putting the SecurityAccess key algorithm in the tester software that ships to every technician.</li>
+<li>Leaving the programming session open after a service visit. Services then stay available to anyone with the tool.</li>
+<li>Assuming a diagnostic address is secret. Standard addressing values are published, and they are easy to find.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Why does the CRC-15 not protect a frame against a deliberate attacker?</summary>
+<p>The CRC is computed from the data alone, with no secret. An attacker can compute a valid CRC for any data they choose.</p>
+</details>
+<details>
+<summary>What does a freshness value stop, and what does a MAC prove?</summary>
+<p>The freshness value stops replay of an old valid frame. The MAC proves that the sender holds the shared key and that the data was not changed.</p>
+</details>
+<details>
+<summary>An ECU returns 0x7F 0x27 0x35 to a SecurityAccess request. What happened?</summary>
+<p>The key the tester sent was wrong. The response is a negative response to service 0x27 with NRC 0x35, invalidKey.</p>
+</details>
+<details>
+<summary>Why is a gateway allow list stronger than a rule that only blocks known bad identifiers?</summary>
+<p>An allow list passes only traffic the destination needs. A block list passes everything not yet named, so a new or unknown attack gets through.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 14229-1, Road vehicles: Unified diagnostic services (UDS), Part 1: Specification and requirements. Source of sessions, SecurityAccess and the negative response codes.</li>
+<li>ISO 15765-2, Road vehicles: Diagnostic communication over Controller Area Network (DoCAN), Part 2: Transport protocol and network layer services.</li>
+<li>AUTOSAR specification of Secure Onboard Communication (SecOC). Use the version your project targets.</li>
+<li>ISO/SAE 21434, Road vehicles: Cybersecurity engineering. Check the current edition for the process requirements.</li>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the frame format that has no sender field.</li>
+</ul>
+<p>Related pages: <a href='isotp-uds.html'>ISO-TP and UDS</a>, <a href='automotive-architecture.html'>automotive network architecture</a>, <a href='other-protocols.html'>other protocols</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

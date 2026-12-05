@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>22. Testing and validation | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>22. Testing and validation</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Explain the difference between a conformance test, a functional test and a system test on a CAN network.</li>
+<li>Check that a node meets its bit timing and sample point targets using measured values and calculated values.</li>
+<li>Calculate the bus load a test traffic profile creates and compare it with a load limit.</li>
+<li>Design a fault-injection test that exercises error handling without damaging hardware.</li>
+<li>Find the standard that defines CAN conformance tests and check its current part numbers before citing them.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='test-levels'>Levels of testing</h2>
+<p>CAN testing has three levels, and each answers a different question. A <strong>conformance test</strong> asks whether a controller or transceiver behaves as the standard requires. ISO 16845 defines the conformance test plans for CAN. A <strong>functional test</strong> asks whether a node sends and receives its own messages with the right content and timing. A <strong>system test</strong> asks whether the whole network, with all nodes, meets its requirements under load and during faults.</p>
+<p>A node can pass a conformance test and still fail a system test, for example when the traffic pattern creates too much load. The reverse is also possible, so each level needs its own evidence.</p>
+
+<h3 id='conformance'>Conformance tests</h3>
+<p>Conformance testing is usually done by the chip or module vendor, or by an accredited lab, against the test plans in the ISO 16845 series. Project teams check that the vendor has a conformance report for the exact part and firmware they use. The part numbers of the ISO 16845 series should be checked in the current catalogue before citing them in a report.</p>
+
+<h3 id='functional'>Functional and system tests</h3>
+<p>Functional tests send known frames and check the response. System tests replay realistic traffic, measure bus load and check that every message meets its timeout. The results of the two levels are often logged to the same database so that a failure can be traced to one node or one message.</p>
+
+<h2 id='bit-timing-check'>Checking bit timing</h2>
+<p>A node's bit timing can be checked from its settings and from a measurement. From the settings, calculate the bit rate and the sample point (see the bit-timing page). From a measurement, capture the bit edges with an oscilloscope or a logic analyser and compare the bit period with the expected value. The two results should agree within the tolerance of the clock.</p>
+<p>A sample point between 75 and 87.5 percent is a common target. A value outside this range is not always wrong, but it changes the margin to the edges and the tolerance to phase error, so state the reason when you choose one.</p>
+
+<div class='example'>
+<h3 id='example-timing-check'>Worked example: checking a measured bit rate</h3>
+<p>Given: the node is set to 500 kbit/s with the nominal bit time of 2 us. The measurement shows a bit period of 2.02 us.</p>
+<ol>
+<li>Measured bit rate = 1 / 2.02 us = 495 kbit/s, to the nearest kbit/s.</li>
+<li>Difference from the set rate = (2.02 - 2.00) / 2.00 = 1.0 percent.</li>
+<li>Judgement: a 1 percent difference is large for a crystal-based clock. Check the clock source and the BRP setting before you accept the node.</li>
+</ol>
+<p>The 1 percent figure is an example. Use the tolerance in the controller datasheet and the resynchronisation limit (SJW) to decide what is acceptable for your design.</p>
+</div>
+
+<h2 id='bus-load'>Bus load tests</h2>
+<p>Bus load is the share of the bit rate used by frames. A common design rule keeps the load below a limit that the project sets, often in the range of 30 to 50 percent. The exact limit depends on the latency each message needs, so state it in the requirement.</p>
+
+<div class='example'>
+<h3 id='example-bus-load'>Worked example: bus load for a test profile</h3>
+<p>Formula: bus load (%) = (frames per second x bits per frame) / bit rate x 100.</p>
+<p>Substitution: 2000 frames per second, each a standard 8-byte frame of 135 bits (worst case, including the 3-bit intermission in the 13 fixed trailing bits), on a 500 kbit/s bus.</p>
+<p>Calculation: 2000 x 135 = 270,000 bits per second. 270,000 / 500,000 x 100 = 54 percent.</p>
+<p>Result: this profile exceeds a 50 percent limit. Reduce the frame rate to 1800 frames per second (48.6 percent) or raise the bit rate, then repeat the test.</p>
+</div>
+
+<p>Measured load is always a little lower than the worst-case calculation, because real frames often carry fewer than 8 bytes and fewer stuff bits than the worst case. Use the worst case for the limit check, and use the measured value for trend analysis.</p>
+
+<h2 id='fault-injection'>Fault injection</h2>
+<p>Fault injection checks that a node handles errors as the standard and the design require. Typical tests are a corrupted frame, a missing acknowledge, a stuck dominant bit and a node that stops transmitting. Run these tests on a bench with a bus that can be isolated, not on a vehicle or a machine in service.</p>
+<p>Inject faults in small steps. Record the TEC and REC after each step. A node that reaches bus-off must return to operation by the recovery rule in ISO 11898-1, and the test should confirm that it does so.</p>
+
+<pre class='diagram'>
+ Fault-injection bench
+
+ Test PC ----&gt; adapter A ----&gt; bus (terminated) &lt;---- Node under test
+              |                 ^
+              |                 |
+              +--- fault unit --+  (opens a wire, shorts CANH to CANL,
+                                    or holds a dominant level briefly)
+
+ Record after each step: TEC, REC, error frame count, state, time to recover.
+</pre>
+
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Calling a bench result a conformance result. A bench test does not replace the conformance report from the test plan.</li>
+<li>Measuring load from a short capture. A few seconds can miss periodic messages, so capture for a full cycle of the slowest message.</li>
+<li>Injecting a short circuit on a live bus. It can damage transceivers, so use a current limit and a bench supply.</li>
+<li>Testing a node with the other nodes disconnected only. The acknowledge and arbitration behaviour then differs from the real network.</li>
+<li>Comparing measured load with the worst-case limit without stating which one. Each answers a different question.</li>
+<li>Citing a part number of the ISO 16845 series from memory. Check the current catalogue first.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What is the difference between a conformance test and a system test?</summary>
+<p>A conformance test checks the controller or transceiver against the standard's test plan. A system test checks the whole network, with all nodes and realistic traffic, against the project requirements.</p>
+</details>
+<details>
+<summary>A test profile sends 1000 frames per second of 135-bit frames on a 500 kbit/s bus. What is the load?</summary>
+<p>1000 x 135 = 135,000 bits per second. 135,000 / 500,000 x 100 = 27 percent.</p>
+</details>
+<details>
+<summary>A bit period measures 2.5 us on a 500 kbit/s bus. Is the node within tolerance?</summary>
+<p>No. The expected bit time is 2 us. The measured value is 25 percent longer, which is far outside a crystal tolerance. Check the clock and the BRP setting.</p>
+</details>
+<details>
+<summary>Why should a fault-injection test record TEC and REC after each step?</summary>
+<p>The counters show how close a node is to error-passive or bus-off, and whether the recovery behaviour matches the standard.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 16845 series, Road vehicles: Controller area network (CAN), conformance test plans. Check the part numbers and editions in the current ISO catalogue before citing.</li>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the bit timing, error and recovery rules used in the tests.</li>
+<li>Controller and transceiver datasheets for the parts under test, including the timing and tolerance figures.</li>
+</ul>
+<p>Related pages: <a href='bit-timing.html'>bit timing and synchronization</a>, <a href='fault-confinement.html'>error handling and fault confinement</a>, <a href='debugging.html'>debugging and troubleshooting</a>, <a href='tools-bit-timing.html'>bit-timing calculator</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>18. Automotive network architecture | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>18. Automotive network architecture</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Describe the four common vehicle network domains (powertrain, chassis, body and infotainment) and the traffic each one carries.</li>
+<li>Explain the role of a gateway in routing, filtering and firewalling traffic between buses.</li>
+<li>Explain what a DBC file and a signal database provide to the tools and ECUs that share a bus.</li>
+<li>Compare LIN and automotive Ethernet on bit rate, topology, cost and typical use.</li>
+<li>Read a vehicle network diagram and identify which bus each ECU sits on and where the gateway is.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='why-domains'>Why vehicles use several networks</h2>
+<p>A modern car contains dozens of ECUs. Their traffic differs widely in speed, safety need and cost. A single bus would be overloaded and hard to certify. Engineers therefore split the vehicle into domains, each with its own bus at a rate that fits its job. Gateways join the domains where data must cross.</p>
+</section>
+
+<section>
+<h2 id='domains'>Domains</h2>
+<h3 id='powertrain'>Powertrain</h3>
+<p>The powertrain domain holds the engine, transmission, and related control units such as the battery management or inverter controller on electrified vehicles. Traffic is time-sensitive and is often at 500 kbit/s on classic CAN, with CAN FD appearing on newer designs. Safety-critical messages get high priority identifiers.</p>
+<h3 id='chassis'>Chassis</h3>
+<p>The chassis domain covers brakes, steering, suspension and stability control. Traffic is safety-critical and sometimes time-triggered, using FlexRay in older designs or CAN FD and dedicated safety channels in newer ones (verify the design for your vehicle).</p>
+<h3 id='body'>Body</h3>
+<p>The body domain covers doors, seats, lighting, climate and window controls. Bit rates are often lower, around 125 or 250 kbit/s, and the bus often connects to LIN sub-networks for simple switches and motors.</p>
+<h3 id='infotainment'>Infotainment</h3>
+<p>The infotainment domain covers the head unit, navigation, audio and connectivity. Bandwidth needs are high, so this domain typically uses automotive Ethernet and is separated from the control domains by a gateway.</p>
+
+<h3 id='domain-diagram'>Diagram: vehicle network with domains and gateway</h3>
+<svg viewBox='0 0 680 470' role='img' aria-label='Vehicle network with four domains joined by a central gateway' xmlns='http://www.w3.org/2000/svg'>
+  <rect x='240' y='190' width='200' height='70' fill='#ffe8cc' stroke='#345' rx='8'/>
+  <text x='340' y='220' text-anchor='middle' font-size='16' font-family='sans-serif'>Central gateway</text>
+  <text x='340' y='242' text-anchor='middle' font-size='12' font-family='sans-serif'>routing, filtering, firewall</text>
+
+  <line x1='340' y1='190' x2='340' y2='90' stroke='#345' stroke-width='3'/>
+  <line x1='240' y1='225' x2='120' y2='225' stroke='#345' stroke-width='3'/>
+  <line x1='440' y1='225' x2='560' y2='225' stroke='#345' stroke-width='3'/>
+  <line x1='340' y1='260' x2='340' y2='380' stroke='#345' stroke-width='3'/>
+
+  <rect x='230' y='40' width='220' height='50' fill='#dfe9f7' stroke='#345' rx='6'/>
+  <text x='340' y='70' text-anchor='middle' font-size='14' font-family='sans-serif'>Powertrain CAN, 500 kbit/s</text>
+  <rect x='20' y='200' width='100' height='50' fill='#e6f7e6' stroke='#345' rx='6'/>
+  <text x='70' y='230' text-anchor='middle' font-size='13' font-family='sans-serif'>Chassis CAN</text>
+  <rect x='560' y='200' width='110' height='50' fill='#fff4dd' stroke='#345' rx='6'/>
+  <text x='615' y='230' text-anchor='middle' font-size='13' font-family='sans-serif'>Body CAN</text>
+  <rect x='230' y='380' width='220' height='50' fill='#f2e6f7' stroke='#345' rx='6'/>
+  <text x='340' y='410' text-anchor='middle' font-size='14' font-family='sans-serif'>Infotainment Ethernet</text>
+
+  <rect x='20' y='110' width='170' height='30' fill='#eee' stroke='#345' rx='4'/>
+  <text x='105' y='130' text-anchor='middle' font-size='12' font-family='sans-serif'>ECUs: brakes, steering</text>
+  <rect x='520' y='280' width='150' height='30' fill='#eee' stroke='#345' rx='4'/>
+  <text x='595' y='300' text-anchor='middle' font-size='12' font-family='sans-serif'>LIN sub-bus: switches</text>
+  <line x1='595' y1='250' x2='595' y2='280' stroke='#345' stroke-width='2' stroke-dasharray='4 3'/>
+  <text x='340' y='460' text-anchor='middle' font-size='12' font-family='sans-serif'>Solid lines: CAN or Ethernet links. Dashed: LIN sub-bus.</text>
+</svg>
+</section>
+
+<section>
+<h2 id='gateways'>Gateways: routing, filtering and firewalling</h2>
+<p>A gateway is an ECU that connects two or more buses. It does three jobs with different scope:</p>
+<ul>
+<li><strong>Routing:</strong> copies a message from one bus to another, possibly changing its identifier or layout so that the receiving bus sees its own convention.</li>
+<li><strong>Filtering:</strong> passes only the messages that the destination needs. This reduces load on the destination bus.</li>
+<li><strong>Firewalling:</strong> enforces rules about which sources may send to which destinations, and may limit rate or content. Its purpose is to stop a compromised node in one domain from reaching safety-critical functions in another.</li>
+</ul>
+<p>Filtering and firewalling are often confused. Filtering is for efficiency. A firewall is for security, and it should drop traffic that a rule does not allow, even if the destination would accept it.</p>
+</section>
+
+<section>
+<h2 id='dbc-signal-db'>DBC and signal databases</h2>
+<p>A DBC file describes the messages on a bus. Each message has an identifier, a length and a set of signals. Each signal has a bit position, length, byte order, scaling and unit. The database lets tools decode raw bytes into engineering values and lets ECU teams agree on one layout. The format is covered in detail on the <a href='message-design-dbc.html'>message design and DBC page</a>.</p>
+<p>Signal databases also record which ECU sends each message and which ECUs receive it. That list drives gateway rules and network diagnostics.</p>
+</section>
+
+<section>
+<h2 id='lin-ethernet'>LIN and automotive Ethernet</h2>
+<p>LIN (ISO 17987) is a single-wire, master-slave network for simple devices such as switches, seat motors and mirror controls. Automotive Ethernet uses twisted-pair physical layers such as 100BASE-T1 and 1000BASE-T1, from IEEE 802.3 (verify the amendment names in the IEEE standard). It carries high-bandwidth traffic such as camera and infotainment data.</p>
+<table>
+<thead><tr><th>Property</th><th>LIN (ISO 17987)</th><th>Automotive Ethernet (100BASE-T1 and 1000BASE-T1)</th></tr></thead>
+<tbody>
+<tr><td>Bit rate</td><td>Up to 20 kbit/s</td><td>100 Mbit/s (100BASE-T1) and 1 Gbit/s (1000BASE-T1)</td></tr>
+<tr><td>Topology</td><td>Single wire, master and slave nodes</td><td>Single twisted pair, point-to-point links on a switch</td></tr>
+<tr><td>Cost</td><td>Lowest per node</td><td>Higher per port, needs switches</td></tr>
+<tr><td>Typical use</td><td>Switches, mirrors, seat and window motors</td><td>Cameras, infotainment, diagnostics backbone, zonal gateways</td></tr>
+</tbody>
+</table>
+<p>Ethernet does not replace CAN for real-time control. It has higher throughput, but a standard Ethernet switch has no built-in bus-wide arbitration like CAN. Designs use Ethernet for bulk data and CAN or time-triggered buses for control.</p>
+
+<div class='example'>
+<h3 id='worked-gateway-load'>Worked example: bus load after filtering</h3>
+<p>Formula: bus load (%) = (frames per second x bits per frame) / bit rate x 100.</p>
+<p>Substitution: the infotainment side sends 200 frames per second of 135-bit frames onto a 500 kbit/s body bus, if no filter is used. Filtering passes only 20 frames per second.</p>
+<p>Result without filter: 200 x 135 = 27,000 bits/s, which is 27,000 / 500,000 x 100 = 5.4 percent. Result with filter: 20 x 135 = 2,700 bits/s, which is 0.54 percent. Filtering cuts the added load by a factor of 10. This ignores interframe space and error frames.</p>
+</div>
+
+<h3 id='network-diagram-lin'>Diagram: LIN and Ethernet in relation to CAN</h3>
+<pre class='diagram'>
+Domain          Bus / link               Typical rate        Role
+--------------  -----------------------  ------------------  ------------------------
+Powertrain      CAN / CAN FD             0.5 to 8 Mbit/s    Engine, transmission
+Chassis         CAN FD / FlexRay         1 to 10 Mbit/s     Brakes, steering
+Body            CAN, with LIN branches   125 to 500 kbit/s  Doors, lights, seats
+Infotainment    Automotive Ethernet      100 Mbit/s to 1 Gbit/s  Head unit, cameras
+                                  |
+                              [ gateway ]
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Treating a gateway as a simple wire. Without a filter and firewall rules, a gateway passes every message and can spread a fault or an attack across domains.</li>
+<li>Using a DBC from one ECU version on another. A signal shift or scale change breaks decoding without an error message.</li>
+<li>Assuming LIN can carry control loops. Its 20 kbit/s rate and master-slave schedule suit simple devices only.</li>
+<li>Comparing Ethernet and CAN on bit rate alone. Ethernet has higher throughput, but CAN has priority arbitration and a long history of real-time use.</li>
+<li>Forgetting that a domain bit rate is a design choice. Table values are typical, and each OEM sets its own.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which domain usually carries the highest bandwidth traffic such as camera and navigation data?</summary>
+<p>The infotainment domain. It typically uses automotive Ethernet, which provides much higher throughput than CAN or LIN.</p>
+</details>
+<details>
+<summary>What is the difference between gateway filtering and firewalling?</summary>
+<p>Filtering passes only the messages a destination needs, which saves bus load. A firewall enforces security rules about which sources may reach which destinations, and it drops traffic that the rules do not allow.</p>
+</details>
+<details>
+<summary>A body bus runs at 250 kbit/s and carries 100 frames per second of 135-bit frames. What is the load?</summary>
+<p>Bits per second = 100 x 135 = 13,500. Load = 13,500 / 250,000 x 100 = 5.4 percent. The result is an approximation that ignores interframe space.</p>
+</details>
+<details>
+<summary>Why is LIN a poor fit for a 1 ms control loop?</summary>
+<p>LIN runs at up to 20 kbit/s with a master-slave schedule. A single 8-byte frame takes several milliseconds at that rate, so a 1 ms loop cannot be met. Answer: the bit rate and schedule are too slow.</p>
+</details>
+<details>
+<summary>What does a DBC file tell a tool about a signal?</summary>
+<p>Its bit position, length, byte order, scaling (factor and offset), unit and range. With those values, a tool converts raw bits into physical values.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1, Road vehicles: Controller area network (CAN), Part 1: Data link layer and signalling.</li>
+<li>ISO 11898-2, Road vehicles: Controller area network (CAN), Part 2: High-speed medium access unit.</li>
+<li>ISO 11898-3, Road vehicles: Controller area network (CAN), Part 3: Low-speed, fault-tolerant medium access unit.</li>
+<li>ISO 17987 series, Road vehicles: Local Interconnect Network (LIN).</li>
+<li>ISO 17458 series, Road vehicles: FlexRay communications system.</li>
+<li>IEEE 802.3, Ethernet standard, including the automotive 100BASE-T1 and 1000BASE-T1 amendments (verify amendment numbers).</li>
+<li>Vector Informatik, DBC file format documentation (vendor document describing the DBC syntax).</li>
+</ul>
+<p>Related pages: <a href='other-protocols.html'>other protocols</a>, <a href='message-design-dbc.html'>message design and DBC</a>, <a href='isotp-uds.html'>ISO-TP and UDS</a>, <a href='security.html'>security</a>, <a href='glossary.html'>glossary</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>Interactive: CRC-15 and bit-stuffing demo | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>Interactive: CRC-15 and bit-stuffing demo</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Compute the CRC-15 of a bit string with polynomial 0x4599, initial value 0 and MSB-first order.</li>
+<li>Apply the bit-stuffing rule to the stuffed region, which covers the bits from SOF to the end of the CRC.</li>
+<li>Count the stuff bits a frame adds and see where they fall.</li>
+<li>Check a hand calculation of the CRC or the stuffing against the demo output.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-to-use'>How to use the demo</h2>
+<p>Enter the unstuffed bits of the frame from SOF through the end of the data field, using only the characters 0 and 1. Spaces are ignored. The demo computes the 15-bit CRC of those bits and appends it. It then applies the stuffing rule to the input and the CRC together, and it writes each stuff bit in square brackets.</p>
+
+<h2 id='calculator'>Demo</h2>
+<div class='calc'>
+<label>Unstuffed bits, SOF through data field
+<input id='crc-bits' type='text' value='00000111' spellcheck='false' autocomplete='off'></label>
+</div>
+<div class='output' id='crc-output' aria-live='polite'></div>
+
+<h2 id='algorithm'>Algorithm</h2>
+<ul>
+<li><strong>CRC-15:</strong> start with crc = 0. For each input bit, set nxt = bit XOR (bit 14 of crc). Shift crc left by one and keep 15 bits. If nxt is 1, XOR crc with 0x4599. After all input bits, the 15 bits of crc, most significant bit first, are the CRC sequence.</li>
+<li><strong>Stuffing:</strong> count identical bits in the stuffed region. After five identical bits, insert one bit of the opposite value. The inserted bit starts the next run, so it counts toward the following run. A run of six identical bits in a received frame is a stuff error.</li>
+</ul>
+
+<h2 id='walkthrough'>Walkthrough</h2>
+<div class='example'>
+<h3 id='example-crc-one-bit'>Worked example: CRC of a single 1</h3>
+<p>Input: 1 (one bit).</p>
+<ol>
+<li>Start crc = 0000 0000 0000 0000 (0x0000).</li>
+<li>Bit 1: nxt = 1 XOR 0 = 1. Shift gives 0. XOR with 0x4599 gives 0x4599.</li>
+<li>CRC-15 bits, the 15-bit value 0x4599: 100010110011001.</li>
+<li>Stuffing: the stuffed region 1 100010110011001 has no run of five, so no stuff bits are added.</li>
+</ol>
+<p>Result: CRC 0x4599, CRC sequence 100010110011001.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-stuffing'>Worked example: stuffing a run of five</h3>
+<p>Input: 00000111. The demo gives the CRC 0x53FD, the CRC bits 101001111111101, and this stuffed sequence:</p>
+<pre><code>00000[1]1111[0]010011111[0]11101</code></pre>
+<ol>
+<li>The first five zeros form a run of five. A 1 is inserted, shown as [1].</li>
+<li>The inserted 1 starts a new run. The input bits 111 and the first CRC bit 1 follow it, so five ones are in a row. A 0 is inserted after that CRC bit, shown as [0].</li>
+<li>Three stuff bits are inserted in total. The count is 3, as the demo reports.</li>
+</ol>
+<p>Check the count against the rule: each inserted bit restarts the run count at 1, so a stuff bit can be followed by four more identical bits before the next stuff bit.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-all-zero'>Worked example: all-zero input</h3>
+<p>Input: 000000. With an initial value of 0 and all-zero data, every shift leaves the CRC at 0, so the CRC sequence is 15 zeros. The stuffed region then holds 21 zeros, and a stuff bit appears after every five identical bits.</p>
+<p>Result: the CRC is 0x0000, and the stuffed output is 00000[1]00000[1]00000[1]00000[1]0. An all-zero data field gives an all-zero CRC, so the CRC adds no information to an all-zero input.</p>
+</div>
+
+<h2 id='diagram'>Diagram: where the bits go</h2>
+<pre class='diagram'>
+ SOF  ID  control  data field      CRC-15       (stuffing applies to this whole row)
+ |----+----+-------+---------------+-------------|
+  input bits (unstuffed)             CRC bits (from the input)
+
+ Stuffing: after 5 identical bits, insert one opposite bit.
+ The CRC delimiter, ACK field and EOF are not stuffed.
+</pre>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Computing the CRC over stuffed bits. The CRC is computed on the unstuffed bits, and stuffing is applied afterwards.</li>
+<li>Starting the CRC from a non-zero value. This demo uses 0, as CAN does for CRC-15.</li>
+<li>Counting the stuff bit as part of the previous run. The inserted bit starts the next run.</li>
+<li>Stuffing the CRC delimiter, ACK or EOF. Those fields are fixed-form and are not stuffed.</li>
+<li>Entering bits in the wrong order. The CRC is computed MSB first, so reversing the input changes the result.</li>
+<li>Using CRC-15 for CAN FD frames. CAN FD uses CRC-17 or CRC-21, with different polynomials and rules.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>What is the CRC-15 of the single bit 0?</summary>
+<p>The bit is 0, so nxt = 0 XOR 0 = 0. The register stays 0 and the CRC is 0x0000.</p>
+</details>
+<details>
+<summary>Six identical bits appear in a received stuffed region. What is the fault?</summary>
+<p>A stuff error. Five identical bits are always followed by an opposite stuff bit, so six identical bits cannot occur in a correct frame.</p>
+</details>
+<details>
+<summary>Eleven ones appear in a row in the unstuffed input. How many stuff bits are inserted in that run?</summary>
+<p>After every five identical bits, one stuff bit is inserted. The run of 11 ones is split as 5 ones, a stuff zero, 5 ones, a stuff zero, and 1 one, so two stuff bits are inserted.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of the bit-stuffing rule and the CRC definition.</li>
+<li>Robert Bosch GmbH, CAN Specification Version 2.0, 1991. Original description of the stuffing rule and the frame structure.</li>
+<li>P. Koopman and T. Chakravarty, "Cyclic Redundancy Code (CRC) Polynomial Selection For Embedded Networks", Dependable Systems and Networks (DSN), 2004. Analysis of CRC polynomials for embedded networks.</li>
+</ul>
+<p>Related pages: <a href='error-detection.html'>error detection and CRC-15</a>, <a href='bit-stuffing.html'>bit stuffing</a>, <a href='can-fd.html'>CAN FD</a>, <a href='tools-bit-timing.html'>bit-timing calculator</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+<script>
+(function () {
+  'use strict';
+
+  var input = document.getElementById('crc-bits');
+  var output = document.getElementById('crc-output');
+
+  function crc15(bits) {
+    var crc = 0;
+    for (var i = 0; i < bits.length; i++) {
+      var bit = bits.charAt(i) === '1' ? 1 : 0;
+      var nxt = bit ^ ((crc >> 14) & 1);
+      crc = (crc << 1) & 0x7fff;
+      if (nxt) {
+        crc ^= 0x4599;
+      }
+    }
+    return crc;
+  }
+
+  function stuff(bits) {
+    var parts = [];
+    var last = '';
+    var run = 0;
+    var count = 0;
+    for (var i = 0; i < bits.length; i++) {
+      var ch = bits.charAt(i);
+      parts.push(ch);
+      if (ch === last) {
+        run++;
+      } else {
+        last = ch;
+        run = 1;
+      }
+      if (run === 5) {
+        var s = last === '1' ? '0' : '1';
+        parts.push('[' + s + ']');
+        count++;
+        last = s;
+        run = 1;
+      }
+    }
+    return { text: parts.join(''), count: count };
+  }
+
+  function update() {
+    var bits = input.value.replace(/\s+/g, '');
+    if (!/^[01]+$/.test(bits)) {
+      output.textContent = 'Enter at least one bit, using only 0 and 1.';
+      return;
+    }
+    var crc = crc15(bits);
+    var crcBits = crc.toString(2);
+    while (crcBits.length < 15) {
+      crcBits = '0' + crcBits;
+    }
+    var hex = '0x' + ('0000' + crc.toString(16).toUpperCase()).slice(-4);
+    var st = stuff(bits + crcBits);
+    output.textContent = [
+      'Input bits (' + bits.length + '): ' + bits,
+      'CRC-15: ' + hex + ', bits ' + crcBits,
+      'Stuffed region (input and CRC, stuff bits in brackets):',
+      st.text,
+      'Stuff bits inserted: ' + st.count
+    ].join('\n');
+  }
+
+  input.addEventListener('input', update);
+  update();
+})();
+</script>
+</body>
+</html>

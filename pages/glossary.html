@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>25. Glossary | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>25. Glossary</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>Use the CAN terms from this site with the meaning each page gives them.</li>
+<li>Find a term quickly by its first letter.</li>
+<li>Connect each term to the page that explains it in full.</li>
+<li>Notice terms that differ between classic CAN, CAN FD and CAN XL.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='how-to-use'>How to use the glossary</h2>
+<p>Terms are grouped by their first letter. Each entry gives a short definition and the page that covers the topic in depth. Where a term has a different meaning in CAN FD or CAN XL, the entry says so. Use the search box at the top of any page to find a term in the headings.</p>
+</section>
+
+<section>
+<h2 id='letter-a'>A</h2>
+<dl>
+<dt id='term-ack'>ACK slot</dt>
+<dd>The bit after the CRC delimiter. A transmitter sends it recessive. Any receiver that got the frame correctly sends it dominant, which acknowledges the frame. See <a href='frame-formats.html'>frame formats</a>.</dd>
+<dt id='term-arbitration'>Arbitration</dt>
+<dd>The process by which nodes that start sending together settle who gets the bus. Each node sends its identifier bit by bit, and a node that sends recessive while another sends dominant stops. The lower identifier wins. See <a href='arbitration.html'>arbitration</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-b'>B</h2>
+<dl>
+<dt id='term-brp'>BRP (baud rate prescaler)</dt>
+<dd>The divider that turns the CAN clock into the time quantum. The time quantum is BRP divided by the CAN clock frequency. Controllers often store BRP minus one. See <a href='bit-timing.html'>bit timing</a>.</dd>
+<dt id='term-brs'>BRS (bit rate switch)</dt>
+<dd>A CAN FD control bit. When recessive, the data phase of the frame runs at the data bit rate. See <a href='can-fd.html'>CAN FD</a>.</dd>
+<dt id='term-bus-off'>Bus-off</dt>
+<dd>The state of a node whose transmit error counter is above 255. The node stops transmitting and recovers only under the rule in ISO 11898-1. See <a href='fault-confinement.html'>fault confinement</a>.</dd>
+<dt id='term-bit-stuffing'>Bit stuffing</dt>
+<dd>The rule that after five identical bits in the stuffed region, the transmitter inserts one bit of the opposite value. A run of six identical bits is a stuff error. See <a href='bit-stuffing.html'>bit stuffing</a>.</dd>
+<dt id='term-bit-timing'>Bit timing</dt>
+<dd>The settings that split each bit into time quanta, with Sync_Seg, Prop_Seg, Phase_Seg1 and Phase_Seg2. The settings set the bit rate, the sample point and the resynchronisation margin. See <a href='bit-timing.html'>bit timing</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-c'>C</h2>
+<dl>
+<dt id='term-can-fd'>CAN FD</dt>
+<dd>An extension of classic CAN with payloads up to 64 bytes and a faster data phase after BRS. It keeps the same bus and arbitration. See <a href='can-fd.html'>CAN FD</a>.</dd>
+<dt id='term-can-xl'>CAN XL</dt>
+<dd>The newest CAN extension, described in the CiA 610 series. It targets larger payloads and higher data rates on a shared bus. Check the current CiA 610 parts for values. See <a href='can-xl.html'>CAN XL</a>.</dd>
+<dt id='term-crc'>CRC (cyclic redundancy check)</dt>
+<dd>A checksum computed from the frame bits. Classic CAN uses CRC-15 with polynomial 0x4599. CAN FD uses CRC-17 or CRC-21. A CRC detects transmission errors but gives no security against a deliberate sender. See <a href='error-detection.html'>error detection and CRC-15</a>.</dd>
+<dt id='term-crc-delimiter'>CRC delimiter</dt>
+<dd>A single recessive bit after the CRC sequence. It is a fixed-form bit and is not stuffed. See <a href='frame-formats.html'>frame formats</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-d'>D</h2>
+<dl>
+<dt id='term-dlc'>DLC (data length code)</dt>
+<dd>The four-bit field that gives the number of data bytes. In classic CAN, values 0 to 8 are the byte count. In CAN FD, values 9 to 15 map to 12, 16, 20, 24, 32, 48 and 64 bytes. See <a href='can-fd.html'>CAN FD</a>.</dd>
+<dt id='term-dominant'>Dominant</dt>
+<dd>The logic 0 state on the bus. A dominant bit overrides a recessive bit sent by another node, which is why the bus acts as a wired AND. See <a href='physical-layer.html'>physical layer</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-e'>E</h2>
+<dl>
+<dt id='term-eof'>EOF (end of frame)</dt>
+<dd>Seven recessive bits that close a data or remote frame. Stuffing stops at the end of the CRC sequence, so EOF is not stuffed. See <a href='frame-formats.html'>frame formats</a>.</dd>
+<dt id='term-error-active'>Error-active</dt>
+<dd>The normal state of a node. Both error counters are at or below 127, and the node sends active error flags of 6 dominant bits. See <a href='fault-confinement.html'>fault confinement</a>.</dd>
+<dt id='term-error-frame'>Error frame</dt>
+<dd>An error flag followed by an error delimiter. The flag breaks the stuffing rule on purpose, so every node sees an error. See <a href='debugging.html'>debugging and troubleshooting</a>.</dd>
+<dt id='term-error-passive'>Error-passive</dt>
+<dd>The state of a node whose transmit or receive error counter is above 127. It sends passive error flags of 6 recessive bits, so it cannot pull the bus dominant on an error. See <a href='fault-confinement.html'>fault confinement</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-f'>F</h2>
+<dl>
+<dt id='term-fdf'>FDF (FD format bit)</dt>
+<dd>A recessive bit in CAN FD frames that takes the place of the classic r0 bit. It marks the frame as a CAN FD frame. See <a href='can-fd.html'>CAN FD</a>.</dd>
+<dt id='term-frame'>Frame</dt>
+<dd>One message on the bus, from SOF to the end of the intermission. CAN has four frame types: data, remote, error and overload. See <a href='frame-types.html'>frame types</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-i'>I</h2>
+<dl>
+<dt id='term-identifier'>Identifier</dt>
+<dd>The 11-bit or 29-bit field that names the message and sets its arbitration priority. A lower value wins arbitration. See <a href='frame-formats.html'>frame formats</a>.</dd>
+<dt id='term-intermission'>Intermission</dt>
+<dd>Three recessive bits between frames. Nodes use this gap before they can start a new frame. See <a href='frame-formats.html'>frame formats</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-l'>L</h2>
+<dl>
+<dt id='term-loop-delay'>Loop delay</dt>
+<dd>The total time for a transmitted edge to travel through the transceiver and the bus and return to the transmitter's receive path. It limits the data rate, because the sample point must fall after the loop delay. See <a href='can-fd.html'>CAN FD</a> and <a href='transceivers-controllers.html'>transceivers and controllers</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-n'>N</h2>
+<dl>
+<dt id='term-nominal-bit-rate'>Nominal bit rate</dt>
+<dd>The bit rate used for arbitration and, in classic CAN, for the whole frame. All nodes must use the same nominal bit rate. See <a href='bit-timing.html'>bit timing</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-o'>O</h2>
+<dl>
+<dt id='term-overload-frame'>Overload frame</dt>
+<dd>A frame a node sends to ask for extra delay before the next frame. It has an overload flag of 6 dominant bits followed by a delimiter. See <a href='frame-types.html'>frame types</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-p'>P</h2>
+<dl>
+<dt id='term-pdu'>PDU (protocol data unit)</dt>
+<dd>A unit of data passed between protocol layers. In AUTOSAR, COM packs signals into PDUs and the PDU Router routes them. See <a href='other-protocols.html'>other protocols</a>.</dd>
+<dt id='term-pgn'>PGN (parameter group number)</dt>
+<dd>In SAE J1939 and NMEA 2000, the number that names the data carried by a message. It is derived from fields of the 29-bit identifier. See <a href='j1939.html'>SAE J1939</a>.</dd>
+<dt id='term-phase-seg'>Phase_Seg1 and Phase_Seg2</dt>
+<dd>The two segments after the sample point. Phase_Seg1 sits before the sample point, and Phase_Seg2 sits after it. The SJW can be at most the smaller of the two. See <a href='bit-timing.html'>bit timing</a>.</dd>
+<dt id='term-prop-seg'>Prop_Seg</dt>
+<dd>The bit timing segment that covers the propagation delay of the bus and the nodes. See <a href='bit-timing.html'>bit timing</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-r'>R</h2>
+<dl>
+<dt id='term-recessive'>Recessive</dt>
+<dd>The logic 1 state on the bus. A recessive bit is overridden when any node sends a dominant bit. See <a href='physical-layer.html'>physical layer</a>.</dd>
+<dt id='term-rec'>REC (receive error counter)</dt>
+<dd>The counter a node keeps for receive errors. It rises by 1 for each receive error and falls after successful reception. See <a href='fault-confinement.html'>fault confinement</a>.</dd>
+<dt id='term-remote-frame'>Remote frame</dt>
+<dd>A frame that asks another node to send data with a given identifier. It has no data field. See <a href='frame-types.html'>frame types</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-s'>S</h2>
+<dl>
+<dt id='term-sample-point'>Sample point</dt>
+<dd>The point in a bit, measured in time quanta, where the node reads the bus value. It is usually 75 to 87.5 percent of the bit. See <a href='bit-timing.html'>bit timing</a>.</dd>
+<dt id='term-sjw'>SJW (synchronization jump width)</dt>
+<dd>The largest number of time quanta a node may shift its bit edges to resynchronise. It must not be larger than the smaller phase segment. See <a href='bit-timing.html'>bit timing</a>.</dd>
+<dt id='term-sof'>SOF (start of frame)</dt>
+<dd>The single dominant bit that starts every data and remote frame. It is also the first bit of the stuffed region. See <a href='frame-formats.html'>frame formats</a>.</dd>
+<dt id='term-stub'>Stub</dt>
+<dd>The short wire between the main bus and one node. At high bit rates a stub must be very short, because reflections and delay shrink the sample point margin. See <a href='design-checklist.html'>design checklist</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-t'>T</h2>
+<dl>
+<dt id='term-tec'>TEC (transmit error counter)</dt>
+<dd>The counter a node keeps for transmit errors. It rises by 8 for each failed transmission and falls by 1 after each successful one. See <a href='fault-confinement.html'>fault confinement</a>.</dd>
+<dt id='term-termination'>Termination</dt>
+<dd>A 120 ohm resistor at each physical end of the bus. It stops reflections. With both ends fitted, the resistance between CANH and CANL is about 60 ohm. See <a href='physical-layer.html'>physical layer</a>.</dd>
+<dt id='term-tq'>Time quantum (tq)</dt>
+<dd>The smallest time unit of the bit timing, equal to BRP divided by the CAN clock. A bit is built from a whole number of time quanta, and the allowed count depends on the controller. See <a href='bit-timing.html'>bit timing</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-u'>U</h2>
+<dl>
+<dt id='term-unit-load'>Unit load</dt>
+<dd>The electrical load a transceiver puts on the bus, in units of one classic transceiver. Classic transceivers have unit load 1, which allows about 32 nodes. Some newer transceivers have unit load 1/8, which allows about 256 nodes. See <a href='design-checklist.html'>design checklist</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='letter-w'>W</h2>
+<dl>
+<dt id='term-wired-and'>Wired AND</dt>
+<dd>The behaviour of the bus when a dominant bit from any node overrides every recessive bit. It makes arbitration possible without a central master. See <a href='arbitration.html'>arbitration</a>.</dd>
+</dl>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>Which two counters set the error-passive and bus-off states?</summary>
+<p>The transmit error counter (TEC) and the receive error counter (REC). A node is error-passive when TEC or REC is above 127, and bus-off when TEC is above 255.</p>
+</details>
+<details>
+<summary>What is the difference between SJW and Prop_Seg?</summary>
+<p>Prop_Seg is a fixed segment that covers propagation delay. SJW is the maximum resynchronisation shift, and it must not be larger than the smaller of Phase_Seg1 and Phase_Seg2.</p>
+</details>
+<details>
+<summary>Which bit in a CAN FD frame has the same position as the classic r0 bit?</summary>
+<p>The FDF bit. It is recessive in CAN FD frames and marks the frame as a CAN FD frame.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-1:2015, Road vehicles: Controller area network (CAN), Part 1: Data link layer and physical signalling. Source of most definitions on this page.</li>
+<li>Bosch, CAN Specification Version 2.0, 1991, and CAN with Flexible Data-Rate (CAN FD) Specification, version 1.0, 2012.</li>
+<li>SAE J1939-21, Data link layer, for the PGN and identifier definitions.</li>
+</ul>
+<p>Related pages: <a href='fundamentals.html'>fundamentals</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

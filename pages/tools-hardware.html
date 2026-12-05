@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang='en'>
+<head>
+<meta charset='utf-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1'>
+<title>20. Tools and hardware | CAN Bus Study</title>
+<link rel='stylesheet' href='../css/style.css'>
+</head>
+<body>
+<div class='layout'>
+<nav id='site-nav' class='sidebar' aria-label='Site navigation'></nav>
+<main class='content'>
+<article>
+<h1>20. Tools and hardware</h1>
+
+<section>
+<h2 id='objectives'>Learning objectives</h2>
+<ul>
+<li>List the hardware a bench setup needs: a CAN adapter, a transceiver or controller, a terminated bus, and a way to observe the signals.</li>
+<li>Measure the resistance between CANH and CANL and decide whether the bus has the right termination.</li>
+<li>Bring up a SocketCAN interface on Linux, set the bit rate, and monitor and send frames.</li>
+<li>Choose between a USB adapter, a bus analyser and an oscilloscope for a given fault.</li>
+<li>Send and receive a frame from a script with python-can.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='bench-setup'>Bench setup</h2>
+<p>A CAN bench needs four things. The first is a bus: a pair of wires (CANH and CANL) with a terminating resistor of 120 ohm at each physical end. The second is one or more nodes, each with a CAN controller and a transceiver. The third is an adapter that connects a computer to the bus. The fourth is a way to see the signals, which can be the adapter's own software, a bus analyser or an oscilloscope.</p>
+<p>Adapters fall into two groups. A USB-to-CAN adapter contains a controller and a transceiver, and it exposes the bus to a computer through a driver or a serial protocol. A development board with a built-in CAN peripheral works the same way, but it needs firmware to talk to the computer. Both kinds need the bit rate set to the same value as the other nodes.</p>
+
+<h3 id='adapter-choice'>Choosing the instrument</h3>
+<ul>
+<li><strong>Adapter and software:</strong> sends and logs frames. Good for checking that a node transmits the right identifier and data. It cannot show the analogue shape of a bit.</li>
+<li><strong>Bus analyser:</strong> decodes frames, flags error frames and shows bus load. Good for protocol faults and timing of frames.</li>
+<li><strong>Oscilloscope:</strong> shows the CANH and CANL voltages and the differential signal. Good for termination, ringing, stub length and edge timing, which a frame log cannot show.</li>
+</ul>
+
+<pre class='diagram'>
+ Bench layout (both ends terminated)
+
+   120 ohm                                   120 ohm
+ |--[ R ]--+-----------+------------+-----------+--[ R ]--|
+           |           |            |           |
+        Node A      Node B       Node C     USB adapter
+        (ECU)       (sensor)     (board)    to PC running candump
+           |                                      |
+   CANH and CANL run the length of the bus.   CAN_H and CAN_L
+   Keep stubs short, especially at high rates.
+</pre>
+</section>
+
+<section>
+<h2 id='termination-check'>Measuring termination</h2>
+<p>With the bus unpowered and every node disconnected from its supply, measure the resistance between CANH and CANL at any point on the bus. Two 120 ohm terminators in parallel give about 60 ohm. The reading is the main check for termination, and the table below gives the expected values for common cases.</p>
+<table>
+<thead><tr><th>Measured resistance</th><th>Likely cause</th></tr></thead>
+<tbody>
+<tr><td>About 60 ohm</td><td>Two terminators, one at each end. Expected result.</td></tr>
+<tr><td>About 120 ohm</td><td>Only one terminator is fitted, or a terminator sits at one end and the other is missing.</td></tr>
+<tr><td>About 40 ohm</td><td>Three terminators are fitted, usually an extra one inside a node.</td></tr>
+<tr><td>Near 0 ohm</td><td>A short between CANH and CANL, or between a wire and another conductor.</td></tr>
+<tr><td>Very high or open</td><td>A broken wire, or no terminators and no connection at the meter probes.</td></tr>
+</tbody>
+</table>
+
+<div class='example'>
+<h3 id='example-termination'>Worked example: which terminator is missing</h3>
+<p>Formula: two resistors R in parallel give R / 2. Three resistors of R in parallel give R / 3.</p>
+<p>Substitution, expected case: 120 ohm || 120 ohm = 120 / 2 = 60 ohm.</p>
+<p>Substitution, reading 120 ohm: only one 120 ohm resistor is in circuit, so one end has no terminator. Check both ends and the bus length.</p>
+<p>Result: the measured value tells you how many terminators are present. The reading does not show which end is missing, so check each end in turn.</p>
+</div>
+</section>
+
+<section>
+<h2 id='socketcan'>SocketCAN on Linux</h2>
+<p>SocketCAN is the CAN driver layer in the Linux kernel. Each CAN adapter appears as a network interface, usually named can0, and standard tools work on it. The commands below assume an adapter already appears as can0. Use the bit rate that matches the bus.</p>
+<h3 id='socketcan-setup'>Bring up the interface</h3>
+<pre><code>sudo ip link set can0 up type can bitrate 500000</code></pre>
+<p>If the interface is already up, bring it down first with <code>sudo ip link set can0 down</code>, then set the bit rate and bring it up again. Otherwise the bit rate change may not apply.</p>
+
+<h3 id='socketcan-monitor'>Monitor and send</h3>
+<pre><code>candump can0
+cansend can0 123#DEADBEEF</code></pre>
+<p><code>candump</code> prints each received frame with its identifier and data bytes. <code>cansend</code> sends one frame: identifier 0x123 with four data bytes DE AD BE EF. Both commands come from the can-utils package.</p>
+
+<div class='example'>
+<h3 id='example-candump'>Worked example: reading one candump line</h3>
+<p>Output line: <code>can0  123   [4]  DE AD BE EF</code>.</p>
+<ol>
+<li>Interface: can0.</li>
+<li>Identifier: 123 (hexadecimal), an 11-bit standard identifier.</li>
+<li>Length: [4] means the DLC is 4, so four data bytes follow.</li>
+<li>Data: DE AD BE EF, sent in that order on the wire.</li>
+</ol>
+<p>If candump shows nothing, the bit rate may not match the bus, the bus may have no termination, or no other node may be transmitting.</p>
+</div>
+</section>
+
+<section>
+<h2 id='python-can'>Scripting with python-can</h2>
+<p>Target platform: Python 3 with the python-can package, version 4 or later, on Linux with SocketCAN. Older python-can releases use a different keyword, bustype, in place of interface. Check the version you installed.</p>
+<pre><code>import can
+
+bus = can.interface.Bus(interface='socketcan', channel='can0')
+msg = can.Message(arbitration_id=0x123,
+                  data=bytes.fromhex('DEADBEEF'),
+                  is_extended_id=False)
+bus.send(msg)
+
+reply = bus.recv(timeout=1.0)   # None if nothing arrives within 1 s
+if reply is not None:
+    print(hex(reply.arbitration_id), reply.dlc, reply.data.hex(' '))
+bus.shutdown()</code></pre>
+<p>The script sends one frame and waits up to one second for a reply. The bit rate comes from the SocketCAN setup above, not from the script.</p>
+</section>
+
+<section>
+<h2 id='pitfalls'>Common pitfalls</h2>
+<ul>
+<li>Measuring termination with the bus powered. Active nodes can change the reading, so power the bus down first.</li>
+<li>Setting the adapter to one bit rate and the bus to another. The adapter then shows error frames or nothing at all.</li>
+<li>Using a long, unshielded stub from the adapter to the bus at high bit rates. The stub adds reflections and delay.</li>
+<li>Assuming a USB adapter has its own termination. Check whether the adapter includes a terminator and whether it is switched in.</li>
+<li>Trusting a frame log alone to show a physical fault. A log cannot show a slow edge, ringing or a missing terminator.</li>
+<li>Forgetting that a SocketCAN interface stays up after a script exits, so a later run may send on a bus you did not intend.</li>
+</ul>
+</section>
+
+<section>
+<h2 id='self-check'>Self-check quiz</h2>
+<details>
+<summary>The termination check reads 120 ohm between CANH and CANL. What does this suggest?</summary>
+<p>Only one 120 ohm terminator is in circuit. A correctly terminated bus with both ends populated reads about 60 ohm.</p>
+</details>
+<details>
+<summary>Which instrument shows whether a rising edge is slow because of stub length?</summary>
+<p>An oscilloscope. A frame log shows only decoded values, not the shape of the CANH and CANL edges.</p>
+</details>
+<details>
+<summary>Why must the interface be brought down before a bit rate change?</summary>
+<p>A running SocketCAN interface may reject the change. Bringing it down first lets the new bit rate apply when it comes back up.</p>
+</details>
+<details>
+<summary>What does the DLC of 4 in a candump line tell you?</summary>
+<p>The frame carries four data bytes. The DLC is the byte count for classic CAN.</p>
+</details>
+</section>
+
+<section>
+<h2 id='references'>References</h2>
+<ul>
+<li>ISO 11898-2, Road vehicles: Controller area network (CAN), Part 2: High-speed medium access unit. Source of the 120 ohm termination requirement and the physical bus.</li>
+<li>Linux kernel documentation, SocketCAN. Interface setup and the CAN protocol family.</li>
+<li>can-utils package: candump and cansend. Check the version shipped with your distribution.</li>
+<li>python-can documentation, socketcan interface. Verify the keyword names for the version you install.</li>
+<li>Adapter and oscilloscope user manuals for the instruments in use.</li>
+</ul>
+<p>Related pages: <a href='physical-layer.html'>physical layer</a>, <a href='transceivers-controllers.html'>transceivers and controllers</a>, <a href='debugging.html'>debugging and troubleshooting</a>, <a href='glossary.html'>glossary</a>, <a href='practice.html'>practice problems</a>, <a href='references.html'>bibliography</a>. Back to the <a href='../index.html'>home page</a>.</p>
+</section>
+</article>
+</main>
+</div>
+<script src='../js/nav.js'></script>
+<script src='../js/search-index.js'></script>
+<script src='../js/main.js'></script>
+</body>
+</html>

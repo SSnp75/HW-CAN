@@ -55,6 +55,13 @@
 </section>
 
 <section>
+<h2 id='physical-layer-transceivers'>Physical layer and transceivers</h2>
+<p>CiA 610 defines the CAN XL physical layer. Read its physical-layer part before choosing hardware, and check whether it relies on the ISO 11898-2 electrical levels that classic CAN and CAN FD use. The page does not restate its electrical levels or connector rules.</p>
+<p>Loop delay is the main limit on the data-phase rate. The delay of the transceiver and the bus length add to the time between the transmitted edge and its return to the receiver. At a higher data rate, this delay takes a larger share of each bit, so the sample point must be placed after it. The bit-timing and transceiver concepts are covered on the <a href='physical-layer.html'>physical layer</a> and <a href='transceivers-controllers.html'>transceivers and controllers</a> pages.</p>
+<p>Check the transceiver datasheet for the CAN XL data rate it supports, its loop delay and its common-mode range. A part rated for CAN FD may not reach the CAN XL data rate, so do not assume that it does.</p>
+</section>
+
+<section>
 <h2 id='coexistence'>Coexistence with CAN and CAN FD</h2>
 <p>CAN XL is designed to share one physical network with classic CAN and CAN FD nodes. A typical plan keeps existing nodes on the bus while newer nodes send CAN XL frames. Mixed networks need care:</p>
 <ul>
@@ -98,6 +105,18 @@
 <li>Ratio of payload time: 1.6384 ms / 270 us is about 6.1 times longer, for 256 times the classic payload size (2048 / 8 = 256).</li>
 </ol>
 <p>The result shows that larger frames take longer, and that the payload per microsecond rises when the data rate increases. The result ignores headers, CRC, stuffing and the arbitration time, so it sets only a lower bound on the time. Confirm the overhead from CiA 610 before sizing a latency budget.</p>
+</div>
+
+<div class='example'>
+<h3 id='example-waiting-time'>Example 2: waiting time for a high-priority message</h3>
+<p>Given: a 2048-byte payload that takes 1.6384 ms to send (Example 1), and a classic 8-byte frame of 135 bits that takes 270 us at 500 kbit/s. The values are illustrative.</p>
+<ol>
+<li>A high-priority message becomes ready just after a 2048-byte frame starts. It cannot interrupt that frame, so it waits for the frame to finish.</li>
+<li>Worst-case wait = 1.6384 ms, the full payload time from Example 1. Headers, CRC and stuffing would make the real wait longer.</li>
+<li>Time until the high-priority classic frame is delivered = 1.6384 ms + 270 us = 1.9084 ms.</li>
+<li>Ratio of waiting time to the classic frame time: 1.6384 ms / 270 us is about 6.1 times. The waiting time is set by the length of the long frame, not by the priority of the waiting message.</li>
+</ol>
+<p>This result mixes a nominal-rate classic frame time with a data-phase payload time, so treat it as a rough estimate of the effect. Use the real frame timing from CiA 610 for a latency budget.</p>
 </div>
 </section>
 
